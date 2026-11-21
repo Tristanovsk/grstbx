@@ -6,7 +6,7 @@ indexed in STAC catalogues, as data lakes and cloud platforms do, the validation
 networks, and the processing on HPC clusters. The priorities and the schedule may change: comments and
 contributions are welcome on the `issue tracker <https://github.com/Tristanovsk/grstbx/issues>`__.
 
-*Last update: November 2026 (grstbx 2.8.0.dev0).*
+*Last update: November 2026 (grstbx 2.10.0.dev0).*
 
 Current state
 -------------
@@ -14,7 +14,7 @@ Current state
 GRS already writes cloud-ready products: Zarr stores with overviews (pyramids), chunks packed into shards
 and consolidated metadata, that can be written directly to object storage (see the
 `processing chain of GRS <https://grs.readthedocs.io/en/latest/processing_chain.html>`__). On the grstbx
-side (version 2.8, development):
+side (version 2.10, development):
 
 .. list-table::
    :header-rows: 1
@@ -166,6 +166,26 @@ dashboard for all the networks.
   in situ samples of the validation database (REPHY, SOMLIT, GLORIA...), in the same table format.
 - **Other sensors**: Landsat 8-9 and the hyperspectral sensors of hGRS (EnMAP, PRISMA), with their spectral
   response functions.
+- **Lessons of the GRS 3.1.1 validation** (5999 subsets, 35 AERONET-OC stations, November 2026):
+
+  - *Cloud screening on small subsets*: OmniCloudMask, run by GRS at 60 m, sees only 84 x 84 pixels on a
+    5 km subset and flags clear water as thin cloud. It removes up to 1153 of the 1408 images rejected by
+    the valid-pixel criterion (397 without any cloud or shadow signal in the TOA reflectance, 353 lost
+    match-ups). On four of these images processed as full tiles, nothing is flagged
+    (`GRSprocessor#33 <https://github.com/CNES/GRSprocessor/issues/33>`__). Subsets of 10.4 km
+    (174 x 174 pixels for OmniCloudMask, matchup notebooks of GRS) are much less affected: at AAOT, on tiles
+    with less than 1 % of clouds, 2.6 % of the images have more than half of the ring flagged, against 14.3 %
+    with the 5 km subsets. To do: subsets of at least 10 km (or the cloud screening on a larger area than
+    the subset, or the fix of GRS when available), then reprocess the archive.
+  - *Detector boundaries*: a strip of about 100 m between the boundaries of the visible and SWIR detectors
+    with Rrs(560) 30-45 % low after the glint correction
+    (`GRSprocessor#34 <https://github.com/CNES/GRSprocessor/issues/34>`__). To do: a flag of the pixels
+    whose visible and SWIR bands come from different detectors (``MSK_DETFOO`` of the L1C), kept as a column
+    of the matchup table.
+  - *Performance of the extraction*: the NetCDF products are read with threads, which the lock of HDF5
+    serialises (4 threads slower than 1). To do: processes, and only the window of the ring read
+    (1.3 to 6 times faster depending on the load of the disk, identical results); retries with backoff on the
+    ``429 Too Many Requests`` of the CDSE S3 interface (:mod:`grstbx.download`).
 
 HPC
 ---
@@ -220,8 +240,9 @@ Milestones
    * - 6
      - Validation with in situ networks
      - partial
-     - done: AERONET-OC and HYPERNETS (BEFR, MAFR) on Sentinel-2 subsets, dashboard; to do: all the
-       HYPERNETS sites, L2B parameters, other sensors
+     - done: AERONET-OC and HYPERNETS (BEFR, MAFR) on Sentinel-2 subsets, dashboard, GRS 3.1.1 assessed
+       (35 stations); to do: cloud screening of the subsets (GRSprocessor#33), detector-boundary flag
+       (#34), faster extraction, all the HYPERNETS sites, L2B parameters, other sensors
    * - 7
      - HPC
      - partial

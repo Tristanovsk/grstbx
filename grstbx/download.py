@@ -31,6 +31,8 @@ import pandas as pd
 CATALOGUE = 'https://catalogue.dataspace.copernicus.eu/odata/v1/Products'
 #: S3 endpoint of the Copernicus Data Space Ecosystem (bucket ``eodata``)
 S3_ENDPOINT = 'https://eodata.dataspace.copernicus.eu'
+#: attempts of the requests to the CDSE S3 interface (adaptive retries of botocore, rate limit 429)
+RETRIES = 10
 #: Sentinel-2 product types of the catalogue
 PRODUCT_TYPES = {'L1C': 'S2MSI1C', 'L2A': 'S2MSI2A'}
 
@@ -162,9 +164,13 @@ def cdse_storage_options(profile=None, s3cfg='~/.s3cfg'):
     environment (``AWS_ACCESS_KEY_ID``, ``AWS_SECRET_ACCESS_KEY``). The keys are created in the CDSE account
     (https://eodata-s3keysmanager.dataspace.copernicus.eu).
 
+    The requests are retried with the adaptive mode of botocore (up to ``RETRIES`` attempts, with a backoff),
+    as the CDSE S3 interface answers ``429 Too Many Requests`` when several images or windows are read at once.
+
     :return: dict for :func:`download` (``storage_options``)
     """
-    options = {'client_kwargs': {'endpoint_url': S3_ENDPOINT}}
+    options = {'client_kwargs': {'endpoint_url': S3_ENDPOINT},
+               'config_kwargs': {'retries': {'max_attempts': RETRIES, 'mode': 'adaptive'}}}
     if profile:
         options['profile'] = profile
     elif s3cfg and os.path.isfile(os.path.expanduser(s3cfg)):

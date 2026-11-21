@@ -70,8 +70,11 @@ def test_storage_options_from_s3cfg(tmp_path):
     options = download.cdse_storage_options(s3cfg=str(cfg))
     assert options['key'] == 'KEY' and options['secret'] == 'SECRET'
     assert options['client_kwargs']['endpoint_url'] == download.S3_ENDPOINT
-    assert download.cdse_storage_options(profile='cdse') == {'client_kwargs': {'endpoint_url': download.S3_ENDPOINT},
-                                                             'profile': 'cdse'}
+    assert options['config_kwargs']['retries'] == {'max_attempts': download.RETRIES, 'mode': 'adaptive'}
+    assert download.cdse_storage_options(profile='cdse') == {
+        'client_kwargs': {'endpoint_url': download.S3_ENDPOINT},
+        'config_kwargs': {'retries': {'max_attempts': download.RETRIES, 'mode': 'adaptive'}},
+        'profile': 'cdse'}
 
 
 def test_download(catalogue, tmp_path):

@@ -48,6 +48,24 @@ def test_extract_window_platform_and_mask():
     assert empty['n_valid'] == 0 and np.isnan(empty['Rrs_sat_560'])
 
 
+
+def test_extract_l2a_window_matches_whole_product(tmp_path):
+    """Reading only the window around the station gives the statistics of the whole product."""
+    paths = []
+    for k in range(3):
+        ds = l2a_product(n=31, rrs=0.01 * (k + 1))
+        ds['mask'][15, 20] = 1
+        ds.to_netcdf(tmp_path / f'p{k}.nc')
+        paths.append(tmp_path / f'p{k}.nc')
+    whole = pd.DataFrame([{'l2a': str(p), **val.extract_window(xr.load_dataset(p))} for p in paths])
+    for workers in (1, 2):
+        out = val.extract_l2a(paths, workers=workers)
+        assert 'error' not in out
+        for col in ('n_window', 'n_valid', 'cv560', 'Rrs_sat_560', 'Rrs_sat_865', 'aot550_sat'):
+            np.testing.assert_allclose(out[col].astype(float), whole[col].astype(float), rtol=1e-6)
+    box = val.extract_l2a(paths[:1], window='box', size=5, workers=1)
+    assert int(box.n_window.iloc[0]) == 25
+
 def test_aerosol_model():
     assert val.aerosol_model({'opac_model': 'WASO_rh0'}) == ('WASO_rh0', '{"WASO_rh0": 1.0}')
     model, mix = val.aerosol_model({'opac_model': 'WASO_rh0',

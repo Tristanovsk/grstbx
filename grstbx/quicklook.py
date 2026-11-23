@@ -201,6 +201,13 @@ def read_l1c_windows(jobs, workers=4, **kwargs):
         return list(pool.map(_read_job, jobs))
 
 
+def _check_complete(ds, path):
+    """Error on an incomplete store (coordinates not written: NaN x/y), instead of reading its fill values."""
+    for c in ('x', 'y'):
+        if c in ds.coords and ds.sizes.get(c) and np.isnan(ds[c].values[:1]).any():
+            raise ValueError(f'{path}: NaN {c} coordinates, incomplete product (see grstbx.batch.l2a_complete)')
+
+
 def read_rrs_window(l2a, lon, lat, size=5000., wavelengths=(665, 560, 490)):
     """
     Rrs of a GRS L2A product (NetCDF, or Zarr store at full resolution) in a square window centred on a point.
@@ -220,6 +227,7 @@ def read_rrs_window(l2a, lon, lat, size=5000., wavelengths=(665, 560, 490)):
             ds = xr.open_zarr(l2a)
     else:
         ds = xr.open_dataset(l2a)
+    _check_complete(ds, l2a)
     with ds:
         if 'spatial_ref' in ds and 'crs_wkt' in ds['spatial_ref'].attrs:
             crs = pyproj.CRS.from_wkt(ds['spatial_ref'].attrs['crs_wkt'])

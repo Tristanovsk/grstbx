@@ -6,6 +6,20 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ## [Unreleased]
 
+### Added
+
+- `grstbx.quicklook`: quicklooks of sites at 10 m from Sentinel-2 Level-1C windows read in place (local `.SAFE`
+  or CDSE `s3://eodata`), RGB (B04, B03, B02) and red-edge ReGB (B05, B03, B02) composites with a contrast
+  separating water and land, true-colour images of the GRS Rrs, and catalogues of sites (grid of quicklooks,
+  `catalogue`); windows of many sites read in processes (`read_l1c_windows`).
+- Documentation: section "Images and catalogues of sites" with two notebooks (RGB, ReGB and Rrs of a site;
+  catalogue of AERONET-OC stations from CDSE).
+
+### Changed
+
+- `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
+- `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
+
 ## [2.9.1] - 2026-11-20
 
 Fix of the CAMS surface pressure of the AERONET-OC validation tutorial and update of the CNES TREX batch notebooks.

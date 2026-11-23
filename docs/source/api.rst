@@ -88,6 +88,34 @@ keys of a CDSE account.
    grstbx.download.s3cmd_commands
    grstbx.download.cdse_storage_options
 
+Quicklooks and catalogues of sites
+----------------------------------
+
+RGB and red-edge (ReGB) composites at 10 m of Sentinel-2 Level-1C windows read in place (local or CDSE),
+true-colour images of the GRS Rrs, and catalogues of sites (see :doc:`tutorials/quicklooks`).
+
+.. code-block:: python
+
+   from grstbx import quicklook as ql
+
+   win = ql.read_l1c_window(safe, lon, lat, size=5000, composite='regb')
+   ql.catalogue([ql.QuickLook('site', win)], 'catalogue.jpg')
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   grstbx.quicklook.read_l1c_window
+   grstbx.quicklook.read_l1c_windows
+   grstbx.quicklook.read_rrs_window
+   grstbx.quicklook.band_paths
+   grstbx.quicklook.stretch_toa
+   grstbx.quicklook.stretch_rrs
+   grstbx.quicklook.plot_quicklook
+   grstbx.quicklook.scale_bar
+   grstbx.quicklook.catalogue
+   grstbx.quicklook.QuickLook
+
 Batch processing
 ----------------
 

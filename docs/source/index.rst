@@ -93,6 +93,12 @@ or, without notebook, the web dashboard (see :doc:`tutorials/dashboard`):
 
 .. toctree::
    :maxdepth: 2
+   :caption: Images and catalogues of sites
+
+   tutorials/quicklooks
+
+.. toctree::
+   :maxdepth: 2
    :caption: Validation
 
    tutorials/validation

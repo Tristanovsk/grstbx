@@ -20,6 +20,15 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 - `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
 - `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
 
+### Documentation
+
+- CNES TREX datalake batch notebooks, safer long batches: assumerole tried 4 times with a growing delay (120 s
+  timeout per attempt instead of 900 s); first login of each SLURM array task delayed by 0-60 s (no burst of
+  logins when the tasks start together); a failed renewal of the credentials no longer stops the task (images
+  still to download recorded as `not started`, left to a next run, summary saved); Kerberos ticket checked at the
+  start of each task (`klist -s`) and its validity printed with the `sbatch` command; L1C listed month by month
+  (`{month}` in `l1c_layout`) instead of the whole year; adaptive retries of the datalake requests.
+
 ## [2.9.1] - 2026-11-20
 
 Fix of the CAMS surface pressure of the AERONET-OC validation tutorial and update of the CNES TREX batch notebooks.

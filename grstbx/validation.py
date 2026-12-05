@@ -78,8 +78,12 @@ QC = {'max_lag_min': 60, 'min_valid': 0.5, 'max_cv': 0.2, 'levels': ('lev20', 'l
 # ------------------------------------------------------------------------------------------------------------
 
 def _local(href, root=DATA_ROOT, url=BUCKET_URL):
-    """Local path of an asset of the bucket."""
-    return Path(root) / href[len(url):] if href.startswith(url) else Path(href)
+    """Local path of an asset of the bucket (``url``, or any ``s3://<bucket>/``: aeronet-oc, telquel...)."""
+    if href.startswith(url):
+        return Path(root) / href[len(url):]
+    if href.startswith('s3://'):
+        return Path(root) / href[len('s3://'):].partition('/')[2]
+    return Path(href)
 
 
 def read_items(catalog=None, stations=None, start=None, end=None, root=DATA_ROOT):
@@ -99,7 +103,10 @@ def read_items(catalog=None, stations=None, start=None, end=None, root=DATA_ROOT
     if catalog.is_dir():
         catalog = catalog / 'catalog.json'
     if catalog.name == 'catalog.json':
-        catalog = catalog.parent / 's2-l1c-aeronet-oc' / 'items.json'
+        # the collection of the catalogue (s2-l1c-aeronet-oc, s2-l1c-telquel...): its first child
+        links = json.loads(catalog.read_text()).get('links', []) if catalog.exists() else []
+        child = next((ln['href'] for ln in links if ln.get('rel') == 'child'), './s2-l1c-aeronet-oc/collection.json')
+        catalog = (catalog.parent / child).parent / 'items.json'
     items = json.loads(catalog.read_text())['features']
     rows = []
     for item in items:

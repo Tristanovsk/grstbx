@@ -22,10 +22,10 @@ from grstbx import validation as val
 
 COLUMNS = ['station', 'time', 'wl', 'wl_insitu', 'Rrs_sat', 'Rrs_sat_std', 'Rrs_insitu', 'Rrs_insitu_fQ',
            'Rrs_insitu_IOP', 'Rrs_insitu_nadir', 'level', 'lag_min', 'frac_valid', 'cv560', 'n_valid', 'aot550_sat',
-           'BRDFg', 'platform', 'aerosol_model']
+           'BRDFg', 'sza', 'platform', 'aerosol_model']
 #: decimals: enough for the thresholds of the quality criteria to keep the same matchups
 DECIMALS = {'Rrs_sat': 6, 'Rrs_sat_std': 6, 'Rrs_insitu': 6, 'Rrs_insitu_fQ': 6, 'Rrs_insitu_IOP': 6,
-            'Rrs_insitu_nadir': 6, 'lag_min': 3, 'frac_valid': 5, 'cv560': 6, 'aot550_sat': 3, 'BRDFg': 5}
+            'Rrs_insitu_nadir': 6, 'lag_min': 3, 'frac_valid': 5, 'cv560': 6, 'aot550_sat': 3, 'BRDFg': 5, 'sza': 2}
 
 
 def trim(table):

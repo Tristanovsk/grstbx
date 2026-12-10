@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRS 3.1.1 Sentinel-2 L2A matchups with AERONET-OC and HYPERNETS</title>
+<meta name="description" content="Interactive validation of the GRS 3.1.1 Sentinel-2 L2A remote sensing reflectance against AERONET-OC and HYPERNETS: scatter plots, statistics by band and station, spectral angle, yearly and seasonal views.">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="dash.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --font-anthropic-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-anthropic-serif: Georgia, "Times New Roman", serif;
+    --color-bg: #ffffff;
+    --color-panel: #f7f7f5;
+    --color-fg: #1f1f1f;
+    --color-fg-muted: #5f5f5f;
+    --color-border-line: rgba(11, 11, 11, 0.12);
+    --color-link: #1b64be;
+    --cds-text-secondary: #5f5f5f;
+    --cds-chart-axis: #c2c2c2;
+    --cds-chart-grid: #e7e7e7;
+    --cds-chart-reference: #8a8a8a;
+    --cds-surface-popover: #ffffff;
+    --cds-border: rgba(11, 11, 11, 0.14);
+    --cds-shadow-popover: 0 4px 14px rgba(0, 0, 0, 0.12);
+    --cds-radius: 8px;
+    --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-xl: 28px;
+    --cds-pad-xs: 4px; --cds-pad-sm: 8px; --cds-pad-md: 12px; --cds-pad-lg: 16px;
+    --cds-font-size-caption: 0.8125rem; --cds-font-size-body: 0.9375rem;
+    --cds-font-size-heading: 1.25rem; --cds-font-size-title: 1.875rem;
+    --cds-font-weight-medium: 600;
+    /* categorical slots 1-6, light surface */
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+    --series-4: #f2a600; --series-5: #ee7fac; --series-6: #008a17;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --color-bg: #191919;
+      --color-panel: #222222;
+      --color-fg: #efefef;
+      --color-fg-muted: #a5a5a5;
+      --color-border-line: rgba(255, 255, 255, 0.12);
+      --color-link: #84b9f3;
+      --cds-text-secondary: #a5a5a5;
+      --cds-chart-axis: #474747;
+      --cds-chart-grid: #303030;
+      --cds-chart-reference: #8a8a8a;
+      --cds-surface-popover: #262626;
+      --cds-border: rgba(255, 255, 255, 0.14);
+      --cds-shadow-popover: 0 4px 14px rgba(0, 0, 0, 0.5);
+      /* the same hues stepped for the dark surface */
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+      --series-4: #d28e05; --series-5: #e24d8b; --series-6: #0aac23;
+    }
+  }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--color-bg); color: var(--color-fg); }
+  body { font-family: var(--font-anthropic-sans); font-size: var(--cds-font-size-body); }
+  a { color: var(--color-link); }
+  .mu-top { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); justify-content: space-between; align-items: baseline;
+    padding: var(--cds-pad-sm) var(--cds-pad-lg); border-bottom: 1px solid var(--color-border-line); font-size: var(--cds-font-size-caption); }
+  .mu-top a { text-decoration: none; }
+  .mu-top a:hover { text-decoration: underline; }
+  .mu-wrap { max-width: 1240px; margin: 0 auto; padding: var(--cds-pad-lg) var(--cds-pad-lg) 48px; }
+  .dash-select { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-bg);
+    border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-sm); }
+  .dash-skeleton { opacity: 0.55; animation: mu-pulse 1.4s ease-in-out infinite; }
+  .mu-chart.dash-skeleton { background: var(--color-panel); border-radius: var(--cds-radius); }
+  @keyframes mu-pulse { 50% { opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { .dash-skeleton { animation: none; } }
+
+  .mu-page { display: flex; flex-direction: column; gap: var(--cds-gap-xl); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+  .mu-head h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-sm); }
+  .mu-head p { margin: 0 0 var(--cds-gap-xs); max-width: 70ch; line-height: 1.5; }
+  .mu-sub { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+  .mu-num { font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); }
+  .mu-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: flex-end; }
+  .mu-field { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); min-width: 0; }
+  .mu-field .dash-select { min-width: 10rem; max-width: 100%; }
+  .mu-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; }
+  .mu-seg button { font: inherit; font-size: var(--cds-font-size-body); padding: var(--cds-pad-xs) var(--cds-pad-md); border: 0; background: transparent; color: var(--color-fg); cursor: pointer; }
+  .mu-seg button + button { border-left: 1px solid var(--color-border-line); }
+  .mu-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-bg); }
+  .mu-check { flex-direction: row; align-items: center; gap: var(--cds-gap-xs); color: var(--color-fg); font-size: var(--cds-font-size-body); }
+  .mu-qc { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); }
+  .mu-qc summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
+  .mu-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--cds-gap-md); margin-top: var(--cds-gap-md); }
+  .mu-sliders label { display: flex; flex-direction: column; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .mu-sliders .mu-val { color: var(--color-fg); font-variant-numeric: tabular-nums; }
+  .mu-sliders input[type=range] { width: 100%; }
+  .mu-reset { font: inherit; font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs) var(--cds-pad-md); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-panel); color: var(--color-fg); cursor: pointer; margin-top: var(--cds-gap-md); }
+  .mu-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--cds-gap-md); }
+  .mu-tile { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
+  .mu-tile .mu-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .mu-tile .mu-big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
+  .mu-section h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+  .mu-section > p { margin: 0 0 var(--cds-gap-md); color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 75ch; }
+  .mu-chart { position: relative; min-height: 260px; }
+  .mu-grid { display: grid; gap: 12px; }
+  .mu-panel { position: relative; }
+  .mu-panel canvas, .mu-panel svg { position: absolute; left: 0; top: 0; }
+  .mu-chart svg text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .mu-chart svg .mu-ptitle { fill: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+  .mu-chart svg .domain, .mu-chart svg .tick line { stroke: var(--cds-chart-axis); }
+  .mu-chart svg .mu-gridline line { stroke: var(--cds-chart-grid); }
+  .mu-tip { position: absolute; pointer-events: none; z-index: 5; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); line-height: 1.45; white-space: nowrap; color: var(--color-fg); }
+  .mu-tip b { font-weight: var(--cds-font-weight-medium); }
+  .mu-msg { color: var(--color-fg-muted); padding: var(--cds-pad-lg) 0; }
+  .mu-tablewrap { overflow-x: auto; max-height: 34rem; overflow-y: auto; }
+  .mu-table { border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; width: 100%; }
+  .mu-table th, .mu-table td { padding: var(--cds-pad-xs) var(--cds-pad-sm); text-align: right; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .mu-table th:first-child, .mu-table td:first-child { text-align: left; }
+  .mu-table thead th { position: sticky; top: 0; background: var(--color-bg); font-weight: var(--cds-font-weight-medium); }
+  .mu-table tr.mu-all td { font-weight: var(--cds-font-weight-medium); }
+  .mu-notes { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .mu-notes summary { cursor: pointer; color: var(--color-fg); }
+  .mu-notes dl { display: grid; grid-template-columns: minmax(6rem, max-content) 1fr; gap: var(--cds-gap-xs) var(--cds-gap-md); }
+  .mu-notes dt { color: var(--color-fg); }
+  .mu-notes dd { margin: 0; }
+  @media print { .mu-controls button, .mu-reset, .mu-top { display: none; } .mu-tablewrap { max-height: none; } }
+</style>
+</head>
+<body>
+<nav class="mu-top" aria-label="Links">
+  <span><a href="https://grstbx.readthedocs.io/en/latest/tutorials/aeronet_oc_validation.html">grstbx documentation: validation with AERONET-OC</a></span>
+  <span><a href="https://github.com/Tristanovsk/grs">GRS processor</a> · <a href="https://github.com/Tristanovsk/grstbx">grstbx</a> · data: <a href="data/aeronet_oc_grs_3.1.1.csv.gz">AERONET-OC</a>, <a href="data/hypernets_grs_3.1.1.csv.gz">HYPERNETS</a>, <a href="data/stations.csv">stations</a> (CSV)</span>
+</nav>
+<main class="mu-wrap">
+<div class="mu-page">
+  <header class="mu-head" id="summary">
+    <h1>GRS 3.1.1 L2A vs in situ remote sensing reflectance: Sentinel-2 matchups</h1>
+    <p data-when="some"><span class="mu-num" data-draw="t_matchups">—</span> matchups (image × band) from <span class="mu-num" data-draw="t_images">—</span> images at <span class="mu-num" data-draw="t_stations">—</span> stations meet the criteria below. GRS agrees best at <span class="mu-num" data-draw="t_best_wl">—</span> nm (MdSA <span class="mu-num" data-draw="t_best_mdsa">—</span> %) and least at <span class="mu-num" data-draw="t_worst_wl">—</span> nm (MdSA <span class="mu-num" data-draw="t_worst_mdsa">—</span> %).</p>
+    <p data-when="none" hidden>No matchup meets these criteria: loosen the quality criteria or pick another station.</p>
+    <p class="mu-sub">Rrs of GRS: median of the valid water pixels in a ring of 4 to 7 pixels (20 m) around the station, without the platform. In situ: nearest measurement in time. Statistics on the matchups that pass the filters, recomputed as you change them; the address of the page keeps your choices, to share a view.</p>
+  </header>
+
+  <section class="mu-controls" id="filters" aria-label="Filters">
+    <div class="mu-field">In situ network
+      <div class="mu-seg" role="group" aria-label="In situ network">
+        <button type="button" data-network="AERONET-OC" aria-pressed="true">AERONET-OC</button>
+        <button type="button" data-network="HYPERNETS" aria-pressed="false">HYPERNETS</button>
+      </div>
+    </div>
+    <label class="mu-field">Station
+      <select class="dash-select" data-draw="station" aria-label="Station"></select>
+    </label>
+    <label class="mu-field">Platform
+      <select class="dash-select" data-param="platform" aria-label="Platform">
+        <option value="">All platforms</option>
+        <option value="sentinel-2a">Sentinel-2A</option>
+        <option value="sentinel-2b">Sentinel-2B</option>
+        <option value="sentinel-2c">Sentinel-2C</option>
+      </select>
+    </label>
+    <label class="mu-field" data-for-network="AERONET-OC">AERONET-OC level
+      <select class="dash-select" data-param="level" aria-label="AERONET-OC level">
+        <option value="">Level 2.0 and 1.5</option>
+        <option value="lev20">Level 2.0 only</option>
+        <option value="lev15">Level 1.5 only</option>
+      </select>
+    </label>
+    <label class="mu-field" data-for-network="HYPERNETS" hidden>HYPERNETS quality
+      <select class="dash-select" data-param="level" aria-label="HYPERNETS quality">
+        <option value="">Quality flag 0 (approved)</option>
+      </select>
+    </label>
+    <label class="mu-field" data-for-network="AERONET-OC">In situ Rrs
+      <select class="dash-select" data-param="insitu" aria-label="AERONET-OC Rrs">
+        <option value="Rrs_insitu">Lwn / F0, directional (as measured)</option>
+        <option value="Rrs_insitu_fQ">Lwn f/Q (Morel et al. 2002)</option>
+        <option value="Rrs_insitu_IOP">Lwn IOP (Lee et al. 2011)</option>
+      </select>
+    </label>
+    <label class="mu-field" data-for-network="HYPERNETS" hidden>In situ Rrs
+      <select class="dash-select" data-param="insitu" aria-label="HYPERNETS Rrs">
+        <option value="Rrs_insitu">As measured</option>
+        <option value="Rrs_insitu_nadir">Normalised to nadir view</option>
+      </select>
+    </label>
+    <label class="mu-field mu-check"><input type="checkbox" data-param="log"> Logarithmic axes</label>
+  </section>
+
+  <details class="mu-qc" id="quality" open>
+    <summary>Quality criteria</summary>
+    <div class="mu-sliders">
+      <label>Maximum time lag: <span class="mu-val" data-draw="v_maxLag">—</span>
+        <input type="range" data-param="maxLag" min="5" max="180" step="5" aria-label="Maximum time lag (minutes)"></label>
+      <label>Minimum valid fraction of the window: <span class="mu-val" data-draw="v_minValid">—</span>
+        <input type="range" data-param="minValid" min="0" max="1" step="0.05" aria-label="Minimum valid fraction"></label>
+      <label>Maximum CV of Rrs(560) in the window: <span class="mu-val" data-draw="v_maxCv">—</span>
+        <input type="range" data-param="maxCv" min="0.02" max="1" step="0.01" aria-label="Maximum coefficient of variation"></label>
+      <label>Maximum AOT(550) of GRS: <span class="mu-val" data-draw="v_maxAot">—</span>
+        <input type="range" data-param="maxAot" min="0.05" max="1" step="0.05" aria-label="Maximum AOT at 550 nm"></label>
+      <label>Maximum sunglint (BRDFg): <span class="mu-val" data-draw="v_maxGlint">—</span>
+        <input type="range" data-param="maxGlint" min="0.001" max="0.1" step="0.001" aria-label="Maximum sunglint BRDF"></label>
+    </div>
+    <button type="button" class="mu-reset">Reset all filters</button>
+  </details>
+
+  <section class="mu-tiles" id="overall" aria-label="Overall statistics, all bands">
+    <div class="mu-tile"><span class="mu-label">Matchups (image × band)</span><span class="mu-big dash-skeleton" data-draw="k_matchups">—</span></div>
+    <div class="mu-tile"><span class="mu-label">Images</span><span class="mu-big dash-skeleton" data-draw="k_images">—</span></div>
+    <div class="mu-tile"><span class="mu-label">MdSA, all bands (%)</span><span class="mu-big dash-skeleton" data-draw="k_mdsa">—</span></div>
+    <div class="mu-tile"><span class="mu-label">SSPB, all bands (%)</span><span class="mu-big dash-skeleton" data-draw="k_sspb">—</span></div>
+    <div class="mu-tile"><span class="mu-label">Pearson r, all bands</span><span class="mu-big dash-skeleton" data-draw="k_r">—</span></div>
+    <div class="mu-tile"><span class="mu-label">RMSE, all bands (sr⁻¹)</span><span class="mu-big dash-skeleton" data-draw="k_rmse">—</span></div>
+    <div class="mu-tile"><span class="mu-label">Median spectral angle SAM, <span data-draw="sam_range">—</span> nm (°)</span><span class="mu-big dash-skeleton" data-draw="k_sam">—</span></div>
+    <div class="mu-tile"><span class="mu-label">Median Euclidean distance, <span data-draw="sam_range">—</span> nm (sr⁻¹)</span><span class="mu-big dash-skeleton" data-draw="k_ed">—</span></div>
+  </section>
+
+  <section class="mu-section" id="scatter">
+    <h2>GRS vs in situ Rrs, by band</h2>
+    <p>Each point is one image: x the in situ Rrs, y the GRS median of the window (sr⁻¹). Dashed: 1:1 line; solid: linear regression. Point at a dot for its station, date and lag.</p>
+    <div class="mu-chart dash-skeleton" data-draw="scatter"></div>
+  </section>
+
+  <section class="mu-section" id="by-band">
+    <h2>Statistics by band</h2>
+    <p>MdSA: median symmetric accuracy; SSPB: signed symmetric percentage bias (Morley et al. 2018); MedAPE: median absolute percentage error; bias and RMSE in sr⁻¹ (GRS − in situ). Bands with fewer than 3 matchups are left out.</p>
+    <div class="mu-tablewrap">
+      <table class="mu-table">
+        <thead><tr><th>Band (nm)</th><th>N</th><th>Slope</th><th>Intercept</th><th>r</th><th>RMSE</th><th>Bias</th><th>MdSA (%)</th><th>SSPB (%)</th><th>MedAPE (%)</th></tr></thead>
+        <tbody data-draw="band_table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mu-section" id="residuals">
+    <h2>Relative residuals by band</h2>
+    <p>(GRS − in situ) / in situ, in %: box from the first to the third quartile, line at the median, whiskers to the furthest value within 1.5 times the box height.</p>
+    <div class="mu-chart dash-skeleton" data-draw="boxes"></div>
+  </section>
+
+  <section class="mu-section" id="heatmap">
+    <h2>MdSA by station and band (%)</h2>
+    <p>Darker: larger error. Cells with fewer than 3 matchups are empty.</p>
+    <div class="mu-chart dash-skeleton" data-draw="heat"></div>
+  </section>
+
+  <section class="mu-section" id="by-station">
+    <h2>Statistics by station, all bands</h2>
+    <div class="mu-tablewrap">
+      <table class="mu-table">
+        <thead><tr><th>Station</th><th>N</th><th>Slope</th><th>Intercept</th><th>r</th><th>RMSE</th><th>Bias</th><th>MdSA (%)</th><th>SSPB (%)</th><th>MedAPE (%)</th></tr></thead>
+        <tbody data-draw="station_table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mu-section" id="spectral">
+    <h2>Spectral agreement: spectral angle and Euclidean distance</h2>
+    <p>One value per image. By default on the four bands every matchup has (443, 490, 560 and 665 nm); for HYPERNETS you can also use the nine bands from 443 to 865 nm, red edge and NIR included, or the five red-edge and NIR bands (705–865 nm) alone. In the NIR alone, a small offset on a near-zero Rrs gives a large angle at clear sites. The spectral angle SAM compares the shape of the GRS and in situ spectra and ignores a common scale factor; the Euclidean distance ED measures shape and amplitude together, so it grows with the brightness of the water. Dashed line: median. The last bar also holds the images beyond it.</p>
+    <div class="mu-controls">
+      <label class="mu-field" data-for-network="HYPERNETS" hidden>Bands for SAM and ED
+        <select class="dash-select" data-param="samBands" aria-label="Bands for SAM and ED">
+          <option value="vis">443–665 nm, 4 bands (as AERONET-OC)</option>
+          <option value="full">443–865 nm, 9 bands (visible, red edge, NIR)</option>
+          <option value="nir">705–865 nm, 5 bands (red edge and NIR only)</option>
+        </select>
+      </label>
+    </div>
+    <div class="mu-chart dash-skeleton" data-draw="spectral_hist"></div>
+  </section>
+
+  <section class="mu-section" id="spectral-by-station">
+    <h2>Spectral angle and Euclidean distance by station</h2>
+    <div class="mu-tablewrap">
+      <table class="mu-table">
+        <thead><tr><th>Station</th><th>Images</th><th>Median SAM (°)</th><th>90th percentile SAM (°)</th><th>Median ED (sr⁻¹)</th><th>90th percentile ED (sr⁻¹)</th></tr></thead>
+        <tbody data-draw="spectral_table"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mu-section" id="spectral-by-year">
+    <h2>Spectral angle and Euclidean distance per year</h2>
+    <p>Median per year of the per-image SAM and ED, on the bands chosen above; shaded: first to third quartile. Years with fewer than 10 images are left out. Point at a year for its numbers.</p>
+    <div class="mu-chart dash-skeleton" data-draw="spectral_years"></div>
+  </section>
+
+  <section class="mu-section" id="seasonal">
+    <h2>Seasonal cycle: sun, water or atmosphere?</h2>
+    <p>Per image, then the median per month of the local season (sites in the southern hemisphere shifted by 6 months). By default each value is the difference to the median of its station (stations with at least 20 images), so that the change of the site mix with the season does not make a cycle: some sites only have summer images. Compare the cycle of the errors (top) with the cycle of their possible drivers (bottom). SAM and ED on the bands chosen above; sun zenith of the Sentinel-2 image. Shaded: first to third quartile. Months with fewer than 5 images are left out.</p>
+    <div class="mu-controls">
+      <label class="mu-field mu-check"><input type="checkbox" data-param="seasonRaw"> Raw values (keep the station medians)</label>
+    </div>
+    <div class="mu-chart dash-skeleton" data-draw="seasonal_chart"></div>
+  </section>
+
+  <details class="mu-notes" id="notes">
+    <summary>How the matchups and the statistics are made</summary>
+    <dl>
+      <dt>Satellite</dt><dd>Sentinel-2 L1C subsets of 5 km around each station, processed with GRS 3.1.1 at 20 m (processing of December 2026 with the code of the v3.1.1 tag of GRS). Statistics of the valid water pixels in a ring of 4 to 7 pixels around the station, without the pixels much brighter than the median at 865 nm (platform, shadow, boats).</dd>
+      <dt>AERONET-OC</dt><dd>Harmonised AERONET-OC database, Level 2.0 first, else Level 1.5, nearest measurement within 3 h; band within 15 nm of the Sentinel-2 band. Rrs = Lwn / F0 as measured, or normalised with f/Q (Morel et al. 2002) or IOP (Lee et al. 2011).</dd>
+      <dt>HYPERNETS</dt><dd>WATERHYPERNET measurements of quality flag 0, convolved with the spectral responses of the Sentinel-2 bands.</dd>
+      <dt>Quality criteria</dt><dd>Defaults: lag within 60 min (Zibordi et al. 2009), at least half of the window valid, CV of Rrs(560) in the window at most 0.2 (Bailey and Werdell 2006), no limit on AOT or sunglint.</dd>
+      <dt>Statistics</dt><dd>Regression of GRS on in situ; MdSA = 100 (10^median|log10(GRS / in situ)| − 1) and SSPB = 100 sign(m)(10^|m| − 1), m the median of log10(GRS / in situ), on the strictly positive pairs (grstbx.matchup.matchup_metrics).</dd>
+      <dt>Spectral metrics</dt><dd>Per image with GRS and in situ Rrs in all the chosen bands (443, 490, 560 and 665 nm, which every matchup has; for HYPERNETS optionally the 9 bands 443, 490, 560, 665, 705, 740, 783, 842 and 865 nm, or the 5 red-edge and NIR bands 705 to 865 nm alone), spectra s and i: SAM = arccos(s·i / (|s| |i|)) in degrees (Kruse et al. 1993), ED = |s − i| = √Σ(s − i)² in sr⁻¹. Images are counted once per station and time.</dd>
+      <dt>Data</dt><dd>Matchup tables of grstbx.validation (<code>grstbx-validation matchups</code>), trimmed to the columns of this page by <a href="https://github.com/Tristanovsk/grstbx/blob/develop/docs/source/tutorials/aeronet_oc_validation/matchups_for_dashboard.py">matchups_for_dashboard.py</a>: one row per image and band, with a valid window. Download: <a href="data/aeronet_oc_grs_3.1.1.csv.gz">AERONET-OC</a>, <a href="data/hypernets_grs_3.1.1.csv.gz">HYPERNETS</a> (gzip-compressed CSV), <a href="data/stations.csv">stations</a>.</dd>
+    </dl>
+  </details>
+</div>
+</main>
+
+<script>
+// ---------------------------------------------------------------- calculations
+dash.calc('selection', {
+  inputs: ['aeronet_oc', 'hypernets'],
+  fn: (aeronet_oc, hypernets) => {
+    const p = dash.params();
+    const rows = p.network === 'HYPERNETS' ? hypernets : aeronet_oc;
+    const num = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
+    const insitu = p.insitu || 'Rrs_insitu';
+    const out = [];
+    for (const r of rows) {
+      if (p.station && r.station !== p.station) continue;
+      if (p.platform && r.platform !== p.platform) continue;
+      if (p.level && r.level !== p.level) continue;
+      const x = num(r[insitu]), y = num(r.Rrs_sat), lag = num(r.lag_min), valid = num(r.frac_valid),
+        cv = num(r.cv560), aot = num(r.aot550_sat), glint = num(r.BRDFg);
+      if (!(Math.abs(lag) <= p.maxLag && valid >= p.minValid && cv <= p.maxCv && num(r.n_valid) >= 1
+            && Number.isFinite(x) && Number.isFinite(y))) continue;
+      if (p.maxAot < 1 && !(aot <= p.maxAot)) continue;
+      if (p.maxGlint < 0.1 && !(glint <= p.maxGlint)) continue;
+      out.push({station: r.station, time: r.time, wl: num(r.wl), wl_insitu: num(r.wl_insitu), Rrs_sat: y,
+        Rrs_sat_std: num(r.Rrs_sat_std), Rrs_insitu: x, residual: y - x, level: r.level, lag_min: lag,
+        frac_valid: valid, cv560: cv, aot550_sat: aot, BRDFg: glint, sza: num(r.sza), platform: r.platform});
+    }
+    return out;
+  },
+});
+
+dash.calc('metrics', {
+  inputs: ['selection'],
+  fn: (selection) => {
+    const round = (v, k) => (Number.isFinite(v) ? Number(v.toFixed(k)) : null);
+    const stats = (pts) => {
+      const n = pts.length;
+      if (n < 3) return null;
+      let mx = 0, my = 0;
+      for (const p of pts) { mx += p.Rrs_insitu; my += p.Rrs_sat; }
+      mx /= n; my /= n;
+      let sxx = 0, syy = 0, sxy = 0, se = 0, sd = 0;
+      const logRatio = [], ape = [];
+      for (const p of pts) {
+        const dx = p.Rrs_insitu - mx, dy = p.Rrs_sat - my, d = p.Rrs_sat - p.Rrs_insitu;
+        sxx += dx * dx; syy += dy * dy; sxy += dx * dy; se += d * d; sd += d;
+        if (p.Rrs_insitu > 0 && p.Rrs_sat > 0) logRatio.push(Math.log10(p.Rrs_sat / p.Rrs_insitu));
+        if (p.Rrs_insitu !== 0) ape.push(100 * Math.abs(d) / Math.abs(p.Rrs_insitu));
+      }
+      const slope = sxy / sxx, m = d3.median(logRatio);
+      return {N: n, slope: round(slope, 3), intercept: round(my - slope * mx, 5), r: round(sxy / Math.sqrt(sxx * syy), 3),
+        rmse: round(Math.sqrt(se / n), 5), bias: round(sd / n, 5),
+        mdsa: logRatio.length ? round(100 * (10 ** d3.median(logRatio.map(Math.abs)) - 1), 1) : null,
+        sspb: logRatio.length ? round(100 * Math.sign(m) * (10 ** Math.abs(m) - 1), 1) : null,
+        medape: ape.length ? round(d3.median(ape), 1) : null};
+    };
+    const rows = [];
+    const add = (id, group, station, wl, pts) => { const s = stats(pts); if (s) rows.push({id, group, station, wl, ...s}); };
+    add('all', 'all', '', '', selection);
+    for (const [wl, pts] of d3.sort(d3.groups(selection, (d) => d.wl), (g) => g[0])) add(`band ${wl}`, 'band', '', wl, pts);
+    for (const [st, pts] of d3.sort(d3.groups(selection, (d) => d.station), (g) => g[0])) {
+      add(`station ${st}`, 'station', st, '', pts);
+      for (const [wl, sub] of d3.sort(d3.groups(pts, (d) => d.wl), (g) => g[0])) add(`${st} ${wl}`, 'station×band', st, wl, sub);
+    }
+    return rows;
+  },
+});
+
+dash.calc('summary', {
+  inputs: ['selection', 'metrics'],
+  fn: (selection, metrics) => {
+    const bands = metrics.filter((m) => m.group === 'band' && m.mdsa !== null);
+    const best = d3.least(bands, (m) => m.mdsa), worst = d3.greatest(bands, (m) => m.mdsa);
+    return [{matchups: selection.length,
+      images: new Set(selection.map((d) => `${d.station} ${d.time}`)).size,
+      stations: new Set(selection.map((d) => d.station)).size,
+      best_wl: best ? best.wl : null, best_mdsa: best ? best.mdsa : null,
+      worst_wl: worst ? worst.wl : null, worst_mdsa: worst ? worst.mdsa : null}];
+  },
+});
+
+dash.calc('residual_boxes', {
+  inputs: ['selection'],
+  fn: (selection) => d3.sort(d3.groups(selection.filter((d) => d.Rrs_insitu > 0), (d) => d.wl), (g) => g[0]).map(([wl, pts]) => {
+    const v = pts.map((d) => 100 * (d.Rrs_sat - d.Rrs_insitu) / d.Rrs_insitu).sort((a, b) => a - b);
+    const q1 = d3.quantileSorted(v, 0.25), median = d3.quantileSorted(v, 0.5), q3 = d3.quantileSorted(v, 0.75);
+    const iqr = q3 - q1;
+    const low = d3.min(v.filter((x) => x >= q1 - 1.5 * iqr)), high = d3.max(v.filter((x) => x <= q3 + 1.5 * iqr));
+    const r1 = (x) => Number(x.toFixed(1));
+    return {wl, n: v.length, low: r1(low), q1: r1(q1), median: r1(median), q3: r1(q3), high: r1(high)};
+  }),
+});
+
+// ---------------------------------------------------------------- helpers shared by the drawings
+window.mu = {
+  color(c, el, fallback) {
+    const m = /var\((--[^),\s]+)/.exec(c || '');
+    if (!m) return c || fallback;
+    return getComputedStyle(el).getPropertyValue(m[1]).trim() || fallback;
+  },
+  msg(text) { const p = document.createElement('p'); p.className = 'mu-msg'; p.textContent = text; return p; },
+  status(...ids) {
+    const all = ids.map((id) => dash.data(id));
+    if (all.some((d) => d.status === 'error')) return 'error';
+    if (all.every((d) => d.status === 'ok')) return 'ok';
+    return 'loading';
+  },
+  fmt(v, f) { return v === null || v === undefined || Number.isNaN(v) ? '—' : (f ? f(v) : String(v)); },
+  tip(container, tip, html, px, py) {
+    tip.replaceChildren(...html);
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight, cw = container.clientWidth;
+    let left = px + 12, top = py - h - 8;
+    if (left + w > cw) left = px - w - 12;
+    if (left < 0) left = 0;
+    if (top < 0) top = py + 14;
+    tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+  },
+  line(label, value) {
+    const div = document.createElement('div');
+    const b = document.createElement('b'); b.textContent = label;
+    div.append(b, ` ${value}`);
+    return div;
+  },
+};
+
+// ---------------------------------------------------------------- controls
+document.querySelectorAll('.mu-seg button').forEach((b) => {
+  b.addEventListener('click', () => dash.setParams({network: b.dataset.network, station: '', level: '', insitu: 'Rrs_insitu', samBands: 'vis'}));
+});
+document.querySelectorAll('[data-param]').forEach((inp) => {
+  const name = inp.dataset.param;
+  const read = () => (inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? Number(inp.value) : inp.value);
+  inp.addEventListener('change', () => dash.setParams({[name]: read()}));
+  if (inp.type === 'range') inp.addEventListener('input', () => dash.draw(`v_${name}`));
+});
+document.querySelectorAll('.mu-reset').forEach((b) => b.addEventListener('click', () => dash.resetParams()));
+
+dash.onData(() => {
+  const p = dash.params();
+  document.querySelectorAll('.mu-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.network === p.network)));
+  document.querySelectorAll('[data-for-network]').forEach((e) => { e.hidden = e.dataset.forNetwork !== p.network; });
+  document.querySelectorAll('[data-param]').forEach((inp) => {
+    if (inp === document.activeElement && inp.type !== 'range') return;
+    const v = p[inp.dataset.param];
+    if (inp.type === 'checkbox') inp.checked = !!v;
+    else inp.value = v ?? '';
+  });
+  const s = dash.data('summary');
+  const none = s.status === 'ok' && s.data && s.data[0] && s.data[0].matchups === 0;
+  document.querySelectorAll('[data-when]').forEach((e) => { e.hidden = (e.dataset.when === 'none') !== none; });
+});
+
+dash.draw('station', (sel) => {
+  const st = dash.data('stations');
+  const p = dash.params();
+  const list = st.status === 'ok' ? st.data.filter((r) => r.network === p.network).map((r) => r.station).sort() : [];
+  sel.replaceChildren(new Option('All stations', ''), ...list.map((s) => new Option(s.replace(/_/g, ' '), s)));
+  sel.value = p.station ?? '';
+  sel.onchange = () => dash.setParams({station: sel.value});
+});
+
+const sliderText = {
+  maxLag: (v) => `${v} min`,
+  minValid: (v) => v.toFixed(2),
+  maxCv: (v) => v.toFixed(2),
+  maxAot: (v) => (v >= 1 ? 'no limit' : v.toFixed(2)),
+  maxGlint: (v) => (v >= 0.1 ? 'no limit' : v.toFixed(3)),
+};
+for (const [name, f] of Object.entries(sliderText)) {
+  dash.draw(`v_${name}`, (el) => {
+    const inp = document.querySelector(`input[data-param="${name}"]`);
+    el.textContent = f(Number(inp ? inp.value : dash.params()[name]));
+  });
+}
+
+// ---------------------------------------------------------------- figures in the text and the tiles
+const fmtInt = d3.format(',');
+const figure = (draw, source, field, where, f) => dash.draw(draw, (el) => {
+  const d = dash.data(source);
+  if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+  if (d.status !== 'ok') { el.textContent = '—'; return; }
+  const row = where ? d.data.find((r) => r.id === where) : d.data[0];
+  el.textContent = row ? mu.fmt(row[field], f) : '—';
+});
+figure('t_matchups', 'summary', 'matchups', null, fmtInt);
+figure('t_images', 'summary', 'images', null, fmtInt);
+figure('t_stations', 'summary', 'stations', null);
+figure('t_best_wl', 'summary', 'best_wl', null);
+figure('t_best_mdsa', 'summary', 'best_mdsa', null);
+figure('t_worst_wl', 'summary', 'worst_wl', null);
+figure('t_worst_mdsa', 'summary', 'worst_mdsa', null);
+figure('k_matchups', 'summary', 'matchups', null, fmtInt);
+figure('k_images', 'summary', 'images', null, fmtInt);
+figure('k_mdsa', 'metrics', 'mdsa', 'all');
+figure('k_sspb', 'metrics', 'sspb', 'all');
+figure('k_r', 'metrics', 'r', 'all');
+figure('k_rmse', 'metrics', 'rmse', 'all');
+
+// ---------------------------------------------------------------- tables
+const statCells = ['N', 'slope', 'intercept', 'r', 'rmse', 'bias', 'mdsa', 'sspb', 'medape'];
+const statTable = (draw, group, first) => dash.draw(draw, (tbody) => {
+  const d = dash.data('metrics');
+  const tr = (cells, cls) => {
+    const row = document.createElement('tr');
+    if (cls) row.className = cls;
+    for (const c of cells) { const td = document.createElement('td'); td.textContent = c; row.append(td); }
+    return row;
+  };
+  if (d.status !== 'ok') {
+    tbody.replaceChildren(tr([d.status === 'error' ? "The statistics didn't load." : '—']));
+    return;
+  }
+  const rows = d.data.filter((r) => r.group === group);
+  const all = d.data.find((r) => r.id === 'all');
+  const out = [];
+  if (all) out.push(tr([group === 'band' ? 'All bands' : 'All stations', ...statCells.map((k) => mu.fmt(all[k]))], 'mu-all'));
+  for (const r of rows) out.push(tr([first(r), ...statCells.map((k) => mu.fmt(r[k]))]));
+  if (!out.length) out.push(tr(['No group with 3 matchups or more.']));
+  tbody.replaceChildren(...out);
+});
+statTable('band_table', 'band', (r) => String(r.wl));
+statTable('station_table', 'station', (r) => r.station.replace(/_/g, ' '));
+
+// ---------------------------------------------------------------- scatter plots by band
+dash.draw('scatter', (el) => {
+  const state = mu.status('selection', 'metrics');
+  if (state !== 'loading') el.classList.remove('dash-skeleton');
+  if (state !== 'ok') { el.replaceChildren(state === 'error' ? mu.msg("The matchups didn't load.") : mu.msg('Loading the matchups…')); return; }
+  const rows = dash.data('selection').data;
+  if (!rows.length) { el.replaceChildren(mu.msg('No matchup meets these criteria.')); return; }
+  const log = !!dash.params().log;
+  const pts0 = log ? rows.filter((d) => d.Rrs_insitu > 0 && d.Rrs_sat > 0) : rows;
+  const byBand = d3.sort(d3.groups(pts0, (d) => d.wl), (g) => g[0]);
+  const met = new Map(dash.data('metrics').data.filter((m) => m.group === 'band').map((m) => [m.wl, m]));
+  const W = el.clientWidth || 600, gap = 12;
+  const cols = Math.max(1, Math.min(byBand.length, Math.floor((W + gap) / (240 + gap)), 4));
+  const size = Math.max(200, Math.floor((W - gap * (cols - 1)) / cols));
+  const grid = document.createElement('div');
+  grid.className = 'mu-grid';
+  grid.style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
+  const tip = document.createElement('div');
+  tip.className = 'mu-tip';
+  tip.hidden = true;
+  el.replaceChildren(grid, tip);
+  const pointColor = mu.color(dash.colors[0], el, '#4a7ab7');
+  const fitColor = mu.color(dash.colors[1], el, '#c96b50');
+  const m = {l: 58, r: 24, t: 24, b: 30};
+  const iw = size - m.l - m.r, ih = size - m.t - m.b;
+  const dpr = window.devicePixelRatio || 1;
+  for (const [wl, pts] of byBand) {
+    const panel = document.createElement('div');
+    panel.className = 'mu-panel';
+    panel.style.width = `${size}px`; panel.style.height = `${size}px`;
+    grid.append(panel);
+    const values = pts.flatMap((d) => [d.Rrs_insitu, d.Rrs_sat]);
+    const lo = log ? Math.max(1e-5, d3.min(values)) : Math.min(0, d3.min(values));
+    const hi = d3.max(values) * 1.1;
+    const x = (log ? d3.scaleLog() : d3.scaleLinear()).domain([lo, hi]).range([0, iw]);
+    const y = (log ? d3.scaleLog() : d3.scaleLinear()).domain([lo, hi]).range([ih, 0]);
+    const canvas = document.createElement('canvas');
+    canvas.width = iw * dpr; canvas.height = ih * dpr;
+    canvas.style.width = `${iw}px`; canvas.style.height = `${ih}px`;
+    canvas.style.left = `${m.l}px`; canvas.style.top = `${m.t}px`;
+    panel.append(canvas);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = pointColor; ctx.globalAlpha = 0.45;
+    const r = pts.length > 1500 ? 1.8 : 2.6;
+    const xy = pts.map((d) => [x(d.Rrs_insitu), y(d.Rrs_sat), d]);
+    for (const [px, py] of xy) { ctx.beginPath(); ctx.arc(px, py, r, 0, 2 * Math.PI); ctx.fill(); }
+    const svg = d3.select(panel).append('svg').attr('width', size).attr('height', size).attr('role', 'img')
+      .attr('aria-label', `GRS vs in situ Rrs at ${wl} nm, ${pts.length} matchups`);
+    const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`);
+    const nt = log ? 3 : 4;
+    g.append('g').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x).ticks(nt, '~g').tickSizeOuter(0));
+    g.append('g').call(d3.axisLeft(y).ticks(nt, '~g').tickSizeOuter(0));
+    g.append('line').attr('x1', x(lo)).attr('y1', y(lo)).attr('x2', x(hi)).attr('y2', y(hi))
+      .style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+    const s = met.get(wl);
+    if (s && s.slope !== null) {
+      const xs = log ? d3.range(31).map((i) => lo * (hi / lo) ** (i / 30)) : [lo, hi];
+      const fit = xs.map((v) => [v, s.slope * v + s.intercept]).filter(([, v]) => v >= lo && v <= hi);
+      if (fit.length > 1) {
+        g.append('path').attr('d', d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(fit))
+          .attr('fill', 'none').style('stroke', fitColor).attr('stroke-width', 1.5);
+      }
+    }
+    svg.append('text').attr('class', 'mu-ptitle').attr('x', m.l).attr('y', 15).text(`${wl} nm`);
+    if (s) {
+      const lines = [`N ${s.N}  r ${mu.fmt(s.r)}`, `MdSA ${mu.fmt(s.mdsa)} %`, `SSPB ${mu.fmt(s.sspb)} %`];
+      lines.forEach((t, i) => svg.append('text').attr('x', size - m.r - 4).attr('y', m.t + ih - 8 - (lines.length - 1 - i) * 14)
+        .attr('text-anchor', 'end').text(t));
+    }
+    const qt = d3.quadtree().x((d) => d[0]).y((d) => d[1]).addAll(xy);
+    const ring = g.append('circle').attr('r', 5).attr('fill', 'none').style('stroke', 'var(--color-fg)').attr('visibility', 'hidden');
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', iw).attr('height', ih).attr('fill', 'transparent')
+      .on('pointermove', (event) => {
+        const [mx, my] = d3.pointer(event, g.node());
+        const hit = qt.find(mx, my, 12);
+        if (!hit) { tip.hidden = true; ring.attr('visibility', 'hidden'); return; }
+        const d = hit[2];
+        ring.attr('cx', hit[0]).attr('cy', hit[1]).attr('visibility', 'visible');
+        const pr = panel.getBoundingClientRect(), er = el.getBoundingClientRect();
+        mu.tip(el, tip, [
+          mu.line(d.station.replace(/_/g, ' '), `${d.time.slice(0, 16).replace('T', ' ')} UTC`),
+          mu.line('Band', `${d.wl} nm (in situ ${d.wl_insitu} nm)`),
+          mu.line('GRS', `${d.Rrs_sat.toFixed(5)} ± ${Number.isFinite(d.Rrs_sat_std) ? d.Rrs_sat_std.toFixed(5) : '—'}`),
+          mu.line('In situ', d.Rrs_insitu.toFixed(5)),
+          mu.line('Lag', `${d.lag_min.toFixed(0)} min, ${d.level}`),
+        ], pr.left - er.left + m.l + hit[0], pr.top - er.top + m.t + hit[1]);
+      })
+      .on('pointerleave', () => { tip.hidden = true; ring.attr('visibility', 'hidden'); });
+  }
+});
+
+// ---------------------------------------------------------------- box plots of the relative residuals
+dash.draw('boxes', (el) => {
+  const d = dash.data('residual_boxes');
+  if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+  if (d.status !== 'ok') { el.replaceChildren(mu.msg(d.status === 'error' ? "The residuals didn't load." : '—')); return; }
+  const rows = d.data;
+  if (!rows.length) { el.replaceChildren(mu.msg('No matchup meets these criteria.')); return; }
+  const W = el.clientWidth || 600, H = 300, m = {l: 40, r: 24, t: 10, b: 34};
+  const lo = Math.min(0, d3.min(rows, (r) => r.low)), hi = Math.max(0, d3.max(rows, (r) => r.high));
+  const y = d3.scaleLinear().domain([lo, hi]).nice().range([H - m.b, m.t]);
+  const fmtY = y.tickFormat(6), yLabel = (v) => `${fmtY(v)} %`;
+  const tip = document.createElement('div'); tip.className = 'mu-tip'; tip.hidden = true;
+  const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.replaceChildren(svgEl, tip);
+  const svg = d3.select(svgEl).attr('width', W).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Box plots of the relative residuals of GRS by band, in percent');
+  // left margin from the widest tick label as drawn
+  const probe = svg.append('g');
+  probe.selectAll('text').data(y.ticks(6)).join('text').text(yLabel);
+  m.l = Math.max(m.l, 16 + (d3.max(probe.selectAll('text').nodes(), (n) => n.getComputedTextLength()) || 0));
+  probe.remove();
+  const x = d3.scaleBand().domain(rows.map((r) => r.wl)).range([m.l, W - m.r]).padding(0.35);
+  svg.append('g').attr('class', 'mu-gridline').attr('transform', `translate(${m.l},0)`)
+    .call(d3.axisLeft(y).ticks(6).tickSize(-(W - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(6).tickFormat(yLabel));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickFormat((v) => `${v} nm`).tickSizeOuter(0));
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)');
+  const fill = dash.colors[0];
+  const box = svg.append('g').selectAll('g').data(rows).join('g');
+  box.append('line').attr('x1', (r) => x(r.wl) + x.bandwidth() / 2).attr('x2', (r) => x(r.wl) + x.bandwidth() / 2)
+    .attr('y1', (r) => y(r.low)).attr('y2', (r) => y(r.high)).style('stroke', 'var(--color-fg-muted)');
+  box.append('rect').attr('x', (r) => x(r.wl)).attr('width', x.bandwidth())
+    .attr('y', (r) => y(r.q3)).attr('height', (r) => Math.max(1, y(r.q1) - y(r.q3)))
+    .style('fill', fill).style('fill-opacity', 0.35).style('stroke', fill);
+  box.append('line').attr('x1', (r) => x(r.wl)).attr('x2', (r) => x(r.wl) + x.bandwidth())
+    .attr('y1', (r) => y(r.median)).attr('y2', (r) => y(r.median)).style('stroke', fill).attr('stroke-width', 2);
+  box.append('rect').attr('x', (r) => x(r.wl) - x.step() * x.paddingInner() / 2).attr('width', x.step())
+    .attr('y', m.t).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('pointermove', (event, r) => {
+      const [px, py] = d3.pointer(event, el);
+      mu.tip(el, tip, [mu.line(`${r.wl} nm`, `${r.n} matchups`), mu.line('Median', `${r.median} %`),
+        mu.line('Quartiles', `${r.q1} to ${r.q3} %`), mu.line('Whiskers', `${r.low} to ${r.high} %`)], px, py);
+    })
+    .on('pointerleave', () => { tip.hidden = true; });
+  box.append('text').attr('x', (r) => x(r.wl) + x.bandwidth() / 2).attr('y', (r) => y(r.median) - 4)
+    .attr('text-anchor', 'middle').text((r) => (x.bandwidth() > 28 ? `${Math.round(r.median)}` : ''));
+});
+
+// ---------------------------------------------------------------- heat map of MdSA by station and band
+dash.draw('heat', (el) => {
+  const d = dash.data('metrics');
+  if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+  if (d.status !== 'ok') { el.replaceChildren(mu.msg(d.status === 'error' ? "The statistics didn't load." : '—')); return; }
+  const cells = d.data.filter((r) => r.group === 'station×band' && r.mdsa !== null);
+  if (!cells.length) { el.replaceChildren(mu.msg('No station and band with 3 matchups or more.')); return; }
+  const stations = [...new Set(cells.map((c) => c.station))].sort();
+  const bands = [...new Set(cells.map((c) => c.wl))].sort((a, b) => a - b);
+  const W = el.clientWidth || 600;
+  const label = Math.min(170, 12 + 7 * d3.max(stations, (s) => s.length));
+  const m = {l: label, r: 10, t: 24, b: 6}, rowH = 20;
+  const H = m.t + m.b + rowH * stations.length;
+  const x = d3.scaleBand().domain(bands).range([m.l, W - m.r]).padding(0.04);
+  const y = d3.scaleBand().domain(stations).range([m.t, H - m.b]).padding(0.08);
+  const color = d3.scaleSequential(d3.interpolateYlOrRd).domain([0, 100]).clamp(true);
+  const tip = document.createElement('div'); tip.className = 'mu-tip'; tip.hidden = true;
+  const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.replaceChildren(svgEl, tip);
+  const svg = d3.select(svgEl).attr('width', W).attr('height', H).attr('role', 'img')
+    .attr('aria-label', 'Heat map of MdSA in percent by station and band');
+  svg.append('g').attr('transform', `translate(0,${m.t})`).call(d3.axisTop(x).tickFormat((v) => `${v}`).tickSize(0))
+    .call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickFormat((s) => s.replace(/_/g, ' ')).tickSize(0))
+    .call((g) => g.select('.domain').remove());
+  const cell = svg.append('g').selectAll('g').data(cells).join('g');
+  cell.append('rect').attr('x', (c) => x(c.wl)).attr('y', (c) => y(c.station)).attr('width', x.bandwidth()).attr('height', y.bandwidth())
+    .attr('rx', 2).style('fill', (c) => color(c.mdsa))
+    .on('pointermove', (event, c) => {
+      const [px, py] = d3.pointer(event, el);
+      mu.tip(el, tip, [mu.line(c.station.replace(/_/g, ' '), `${c.wl} nm`), mu.line('MdSA', `${c.mdsa} %`),
+        mu.line('SSPB', `${mu.fmt(c.sspb)} %`), mu.line('N', `${c.N}`)], px, py);
+    })
+    .on('pointerleave', () => { tip.hidden = true; });
+  if (x.bandwidth() >= 26) {
+    cell.append('text').attr('x', (c) => x(c.wl) + x.bandwidth() / 2).attr('y', (c) => y(c.station) + y.bandwidth() / 2)
+      .attr('dy', '0.35em').attr('text-anchor', 'middle').style('pointer-events', 'none')
+      .style('fill', (c) => (c.mdsa > 60 ? '#fff' : '#222')).text((c) => Math.round(c.mdsa));
+  }
+});
+
+// ---------------------------------------------------------------- spectral angle (SAM) and Euclidean distance (ED) per image
+dash.calc('spectral', {
+  inputs: ['selection'],
+  fn: (selection) => {
+    const p = dash.params();
+    const hyp = p.network === 'HYPERNETS';
+    const bands = hyp && p.samBands === 'full' ? [443, 490, 560, 665, 705, 740, 783, 842, 865]
+      : hyp && p.samBands === 'nir' ? [705, 740, 783, 842, 865] : [443, 490, 560, 665];
+    const out = [];
+    for (const [key, pts] of d3.groups(selection, (d) => `${d.station} ${d.time}`)) {
+      const by = new Map(pts.map((d) => [d.wl, d]));
+      if (!bands.every((w) => by.has(w))) continue;
+      let ss = 0, ii = 0, si = 0, dd = 0;
+      for (const w of bands) {
+        const s = by.get(w).Rrs_sat, i = by.get(w).Rrs_insitu;
+        ss += s * s; ii += i * i; si += s * i; dd += (s - i) * (s - i);
+      }
+      const cos = Math.max(-1, Math.min(1, si / Math.sqrt(ss * ii)));
+      if (!Number.isFinite(cos)) continue;
+      out.push({image: key, station: pts[0].station, time: pts[0].time,
+        sam: Number((Math.acos(cos) * 180 / Math.PI).toFixed(3)), ed: Number(Math.sqrt(dd).toFixed(6))});
+    }
+    return out;
+  },
+});
+
+dash.calc('spectral_stats', {
+  inputs: ['spectral'],
+  fn: (spectral) => {
+    const round = (v, k) => (Number.isFinite(v) ? Number(v.toFixed(k)) : null);
+    const stats = (id, station, pts) => ({id, station, images: pts.length,
+      sam_median: round(d3.median(pts, (d) => d.sam), 2), sam_p90: round(d3.quantile(pts, 0.9, (d) => d.sam), 2),
+      ed_median: round(d3.median(pts, (d) => d.ed), 5), ed_p90: round(d3.quantile(pts, 0.9, (d) => d.ed), 5)});
+    const rows = [];
+    if (spectral.length) rows.push(stats('all', '', spectral));
+    for (const [st, pts] of d3.sort(d3.groups(spectral, (d) => d.station), (g) => g[0])) rows.push(stats(`station ${st}`, st, pts));
+    return rows;
+  },
+});
+
+dash.draw('sam_range', (el) => {
+  const p = dash.params();
+  const hyp = p.network === 'HYPERNETS';
+  el.textContent = hyp && p.samBands === 'full' ? '443–865' : hyp && p.samBands === 'nir' ? '705–865' : '443–665';
+});
+figure('k_sam', 'spectral_stats', 'sam_median', 'all');
+figure('k_ed', 'spectral_stats', 'ed_median', 'all');
+
+dash.draw('spectral_hist', (el) => {
+  const d = dash.data('spectral');
+  if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+  if (d.status !== 'ok') { el.replaceChildren(mu.msg(d.status === 'error' ? "The spectral metrics didn't load." : '—')); return; }
+  const rows = d.data;
+  if (!rows.length) { el.replaceChildren(mu.msg('No image with all the chosen bands meets these criteria.')); return; }
+  const W = el.clientWidth || 600, gap = 16;
+  const cols = W >= 560 ? 2 : 1;
+  const pw = Math.floor((W - gap * (cols - 1)) / cols), H = 240, m = {l: 44, r: 12, t: 22, b: 36};
+  const grid = document.createElement('div');
+  grid.className = 'mu-grid';
+  grid.style.gridTemplateColumns = `repeat(${cols}, ${pw}px)`;
+  grid.style.columnGap = `${gap}px`;
+  const tip = document.createElement('div'); tip.className = 'mu-tip'; tip.hidden = true;
+  el.replaceChildren(grid, tip);
+  const fill = dash.colors[0];
+  const panels = [
+    {key: 'sam', title: 'Spectral angle SAM (degrees)', f: (v) => `${d3.format('.1f')(v)}°`},
+    {key: 'ed', title: 'Euclidean distance ED (sr⁻¹)', f: (v) => d3.format('.4f')(v)},
+  ];
+  for (const pnl of panels) {
+    const v = rows.map((r) => r[pnl.key]);
+    const top = d3.quantile(v, 0.98) || d3.max(v);
+    const x = d3.scaleLinear().domain([0, top]).nice(30);
+    const max = x.domain()[1];
+    const bins = d3.bin().domain([0, max]).thresholds(x.ticks(30))(v.map((t) => Math.min(t, max * 0.99999)));
+    x.range([m.l, pw - m.r]);
+    const y = d3.scaleLinear().domain([0, d3.max(bins, (b) => b.length)]).nice().range([H - m.b, m.t]);
+    const med = d3.median(v);
+    const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    grid.append(svgEl);
+    const svg = d3.select(svgEl).attr('width', pw).attr('height', H).attr('role', 'img')
+      .attr('aria-label', `Histogram of the ${pnl.title} over ${v.length} images`);
+    svg.append('g').attr('class', 'mu-gridline').attr('transform', `translate(${m.l},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickSize(-(pw - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4, '~d'));
+    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(5).tickSizeOuter(0));
+    svg.append('text').attr('class', 'mu-ptitle').attr('x', m.l).attr('y', 14).text(pnl.title);
+    svg.append('text').attr('x', pw - m.r).attr('y', H - 4).attr('text-anchor', 'end').text(`images: ${v.length}`);
+    svg.append('g').selectAll('rect').data(bins).join('rect')
+      .attr('x', (b) => x(b.x0) + 0.5).attr('width', (b) => Math.max(0, x(b.x1) - x(b.x0) - 1))
+      .attr('y', (b) => y(b.length)).attr('height', (b) => y(0) - y(b.length))
+      .style('fill', fill).style('fill-opacity', 0.75);
+    svg.append('line').attr('x1', x(med)).attr('x2', x(med)).attr('y1', m.t).attr('y2', H - m.b)
+      .style('stroke', 'var(--color-fg)').attr('stroke-dasharray', '4 3');
+    svg.append('text').attr('x', x(med) + 4).attr('y', m.t + 10).text(`median ${pnl.f(med)}`);
+    svg.append('g').selectAll('rect').data(bins).join('rect')
+      .attr('x', (b) => x(b.x0)).attr('width', (b) => Math.max(1, x(b.x1) - x(b.x0)))
+      .attr('y', m.t).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (event, b) => {
+        const [px, py] = d3.pointer(event, el);
+        const last = b.x1 >= max;
+        mu.tip(el, tip, [mu.line(last ? `≥ ${pnl.f(b.x0)}` : `${pnl.f(b.x0)} to ${pnl.f(b.x1)}`, `${b.length} images`)], px, py);
+      })
+      .on('pointerleave', () => { tip.hidden = true; });
+  }
+});
+
+dash.calc('spectral_yearly', {
+  inputs: ['spectral'],
+  fn: (spectral) => {
+    const round = (v, k) => (Number.isFinite(v) ? Number(v.toFixed(k)) : null);
+    return d3.sort(d3.groups(spectral, (d) => Number(String(d.time).slice(0, 4))), (g) => g[0])
+      .filter(([year, pts]) => Number.isFinite(year) && pts.length >= 10)
+      .map(([year, pts]) => ({id: String(year), year, images: pts.length,
+        sam_q1: round(d3.quantile(pts, 0.25, (d) => d.sam), 2), sam_median: round(d3.median(pts, (d) => d.sam), 2),
+        sam_q3: round(d3.quantile(pts, 0.75, (d) => d.sam), 2),
+        ed_q1: round(d3.quantile(pts, 0.25, (d) => d.ed), 5), ed_median: round(d3.median(pts, (d) => d.ed), 5),
+        ed_q3: round(d3.quantile(pts, 0.75, (d) => d.ed), 5)}));
+  },
+});
+
+dash.draw('spectral_years', (el) => {
+  const d = dash.data('spectral_yearly');
+  if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+  if (d.status !== 'ok') { el.replaceChildren(mu.msg(d.status === 'error' ? "The spectral metrics didn't load." : '—')); return; }
+  const rows = d.data;
+  if (!rows.length) { el.replaceChildren(mu.msg('No year with 10 images or more meets these criteria.')); return; }
+  const W = el.clientWidth || 600, gap = 16;
+  const cols = W >= 560 ? 2 : 1;
+  const pw = Math.floor((W - gap * (cols - 1)) / cols), H = 240, m = {l: 52, r: 14, t: 22, b: 30};
+  const grid = document.createElement('div');
+  grid.className = 'mu-grid';
+  grid.style.gridTemplateColumns = `repeat(${cols}, ${pw}px)`;
+  grid.style.columnGap = `${gap}px`;
+  const tip = document.createElement('div'); tip.className = 'mu-tip'; tip.hidden = true;
+  el.replaceChildren(grid, tip);
+  const color = dash.colors[0];
+  const years = rows.map((r) => r.year);
+  const panels = [
+    {key: 'sam', title: 'Median spectral angle SAM (degrees)', f: (v) => `${d3.format('.1f')(v)}°`},
+    {key: 'ed', title: 'Median Euclidean distance ED (sr⁻¹)', f: (v) => d3.format('.4f')(v)},
+  ];
+  for (const pnl of panels) {
+    const lo = `${pnl.key}_q1`, md = `${pnl.key}_median`, hi = `${pnl.key}_q3`;
+    const x = d3.scalePoint().domain(years).range([m.l, pw - m.r]).padding(0.3);
+    const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r[hi])]).nice().range([H - m.b, m.t]);
+    const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    grid.append(svgEl);
+    const svg = d3.select(svgEl).attr('width', pw).attr('height', H).attr('role', 'img')
+      .attr('aria-label', `${pnl.title} per year, ${years[0]} to ${years[years.length - 1]}`);
+    svg.append('g').attr('class', 'mu-gridline').attr('transform', `translate(${m.l},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickSize(-(pw - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4));
+    const step = Math.ceil(years.length / Math.max(1, Math.floor((pw - m.l - m.r) / 40)));
+    svg.append('g').attr('transform', `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).tickValues(years.filter((_, i) => i % step === 0)).tickFormat(d3.format('d')).tickSizeOuter(0));
+    svg.append('text').attr('class', 'mu-ptitle').attr('x', m.l).attr('y', 14).text(pnl.title);
+    svg.append('path').attr('d', d3.area().x((r) => x(r.year)).y0((r) => y(r[lo])).y1((r) => y(r[hi]))(rows))
+      .style('fill', color).style('fill-opacity', 0.18);
+    svg.append('path').attr('d', d3.line().x((r) => x(r.year)).y((r) => y(r[md]))(rows))
+      .attr('fill', 'none').style('stroke', color).attr('stroke-width', 2);
+    svg.append('g').selectAll('circle').data(rows).join('circle')
+      .attr('cx', (r) => x(r.year)).attr('cy', (r) => y(r[md])).attr('r', 3).style('fill', color);
+    const half = x.step() / 2;
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (r) => x(r.year) - half).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b)
+      .attr('fill', 'transparent')
+      .on('pointermove', (event, r) => {
+        const [px, py] = d3.pointer(event, el);
+        mu.tip(el, tip, [mu.line(String(r.year), `${r.images} images`), mu.line('Median', pnl.f(r[md])),
+          mu.line('Quartiles', `${pnl.f(r[lo])} to ${pnl.f(r[hi])}`)], px, py);
+      })
+      .on('pointerleave', () => { tip.hidden = true; });
+  }
+});
+
+// ---------------------------------------------------------------- seasonal cycle per month of the local season
+dash.calc('seasonal', {
+  inputs: ['selection', 'spectral', 'stations'],
+  fn: (selection, spectral, stations) => {
+    const p = dash.params();
+    const anom = !p.seasonRaw;
+    const pos = new Map(stations.filter((s) => s.network === p.network).map((s) => [s.station, [Number(s.lat), Number(s.lon)]]));
+    const spec = new Map(spectral.map((r) => [r.image, r]));
+    const rad = Math.PI / 180;
+    // NOAA solar position, only where the table has no sun zenith (column sza)
+    const sunZenith = (time, lat, lon) => {
+      const t = new Date(time);
+      if (Number.isNaN(t.getTime()) || !Number.isFinite(lat) || !Number.isFinite(lon)) return NaN;
+      const days = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5;
+      const g = 2 * Math.PI / 365 * (days - 0.5);
+      const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+      const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+        - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+      const ha = ((t.getUTCHours() * 60 + t.getUTCMinutes() + eqt + 4 * lon) / 4 - 180) * rad;
+      const c = Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha);
+      return Math.acos(Math.max(-1, Math.min(1, c))) / rad;
+    };
+    const imgs = [];
+    for (const [key, pts] of d3.groups(selection, (d) => `${d.station} ${d.time}`)) {
+      const st = pts[0].station, ll = pos.get(st) || [NaN, NaN];
+      const month = Number(String(pts[0].time).slice(5, 7));
+      if (!(month >= 1 && month <= 12)) continue;
+      const by = new Map(pts.map((d) => [d.wl, d]));
+      const rel = (w) => { const d = by.get(w); return d && d.Rrs_insitu > 0 ? 100 * (d.Rrs_sat - d.Rrs_insitu) / d.Rrs_insitu : NaN; };
+      const r560 = by.get(560), s = spec.get(key);
+      imgs.push({station: st, smonth: ll[0] < 0 ? (month + 5) % 12 + 1 : month, sam: s ? s.sam : NaN, ed: s ? s.ed : NaN,
+        rel443: rel(443), rel560: rel(560), rel665: rel(665),
+        lR560: r560 && r560.Rrs_insitu > 0 ? Math.log10(r560.Rrs_insitu * 1e3) : NaN,
+        sza: Number.isFinite(pts[0].sza) ? pts[0].sza : sunZenith(pts[0].time, ll[0], ll[1]), aot: pts[0].aot550_sat});
+    }
+    const keys = ['sam', 'ed', 'rel443', 'rel560', 'rel665', 'lR560', 'sza', 'aot'];
+    let rows = imgs;
+    if (anom) {
+      rows = [];
+      for (const [, g] of d3.group(imgs, (d) => d.station)) {
+        if (g.length < 20) continue;
+        const med = Object.fromEntries(keys.map((k) => [k, d3.median(g, (d) => d[k])]));
+        for (const d of g) {
+          const o = {smonth: d.smonth};
+          for (const k of keys) o[k] = Number.isFinite(d[k]) && Number.isFinite(med[k]) ? d[k] - med[k] : NaN;
+          rows.push(o);
+        }
+      }
+    }
+    const r = (v, k) => (Number.isFinite(v) ? Number(v.toFixed(k)) : null);
+    const out = [];
+    for (let m = 1; m <= 12; m++) {
+      const g = rows.filter((d) => d.smonth === m);
+      if (g.length < 5) continue;
+      const q = (k, f) => d3.quantile(g, f, (d) => d[k]);
+      const lr = d3.median(g, (d) => d.lR560);
+      out.push({id: String(m), month: m, images: g.length, anomaly: anom,
+        sam_q1: r(q('sam', 0.25), 2), sam: r(q('sam', 0.5), 2), sam_q3: r(q('sam', 0.75), 2),
+        ed_q1: r(q('ed', 0.25), 5), ed: r(q('ed', 0.5), 5), ed_q3: r(q('ed', 0.75), 5),
+        rel443: r(q('rel443', 0.5), 1), rel560: r(q('rel560', 0.5), 1), rel665: r(q('rel665', 0.5), 1),
+        sza: r(q('sza', 0.5), 1), R560: r(anom ? 100 * (10 ** lr - 1) : 10 ** lr, anom ? 0 : 2), aot: r(q('aot', 0.5), 3)});
+    }
+    return out;
+  },
+});
+
+dash.draw('seasonal_chart', (el) => {
+  const d = dash.data('seasonal');
+  if (d.status !== 'loading') el.classList.remove('dash-skeleton');
+  if (d.status !== 'ok') { el.replaceChildren(mu.msg(d.status === 'error' ? "The seasonal cycle didn't load." : '—')); return; }
+  const rows = d.data;
+  if (!rows.length) { el.replaceChildren(mu.msg('No month with 5 images or more meets these criteria (in station anomalies, only stations with 20 images or more count).')); return; }
+  const anom = rows[0].anomaly, D = anom ? 'Δ ' : '';
+  const c = dash.colors;
+  const panels = [
+    {title: `${D}Spectral angle SAM (°)`, series: [{k: 'sam', band: ['sam_q1', 'sam_q3'], color: c[0], f: (v) => `${v.toFixed(1)}°`}]},
+    {title: `${D}Euclidean distance ED (sr⁻¹)`, series: [{k: 'ed', band: ['ed_q1', 'ed_q3'], color: c[0], f: (v) => v.toFixed(4)}]},
+    {title: `${D}Relative error (%)`, zero: true, series: [443, 560, 665].map((w, i) => ({k: `rel${w}`, label: `${w} nm`, color: c[i], f: (v) => `${v.toFixed(1)} %`}))},
+    {title: `${D}Sun zenith (°)`, series: [{k: 'sza', color: c[3], f: (v) => `${v.toFixed(1)}°`}]},
+    {title: anom ? 'In situ Rrs(560), % of the station median' : 'In situ Rrs(560) (10⁻³ sr⁻¹)', series: [{k: 'R560', color: c[4], f: (v) => (anom ? `${v > 0 ? '+' : ''}${v} %` : v.toFixed(2))}]},
+    {title: `${D}AOT(550) of GRS`, series: [{k: 'aot', color: c[5], f: (v) => v.toFixed(3)}]},
+  ];
+  const W = el.clientWidth || 600, gap = 16;
+  const cols = W >= 840 ? 3 : W >= 520 ? 2 : 1;
+  const pw = Math.floor((W - gap * (cols - 1)) / cols), H = 210, m = {l: 52, r: 10, t: 22, b: 24};
+  const grid = document.createElement('div');
+  grid.className = 'mu-grid';
+  grid.style.gridTemplateColumns = `repeat(${cols}, ${pw}px)`;
+  grid.style.columnGap = `${gap}px`;
+  const tip = document.createElement('div'); tip.className = 'mu-tip'; tip.hidden = true;
+  el.replaceChildren(grid, tip);
+  const months = d3.range(1, 13), byMonth = new Map(rows.map((r) => [r.month, r]));
+  const full = months.map((mo) => byMonth.get(mo) || {month: mo});
+  const ok = (v) => v !== null && v !== undefined && Number.isFinite(v);
+  const x = d3.scalePoint().domain(months).range([m.l, pw - m.r]).padding(0.3);
+  for (const pnl of panels) {
+    const vals = pnl.series.flatMap((s) => rows.flatMap((r) => (s.band ? [r[s.band[0]], r[s.band[1]], r[s.k]] : [r[s.k]]))).filter(ok);
+    const lo = d3.min(vals), hi = d3.max(vals);
+    const y = d3.scaleLinear().domain(anom || pnl.zero ? [Math.min(0, lo), Math.max(0, hi)] : [Math.min(0, lo), hi]).nice()
+      .range([H - m.b, m.t + (pnl.series.length > 1 ? 14 : 0)]);
+    const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    grid.append(svgEl);
+    const svg = d3.select(svgEl).attr('width', pw).attr('height', H).attr('role', 'img')
+      .attr('aria-label', `${pnl.title} per month of the local season`);
+    svg.append('g').attr('class', 'mu-gridline').attr('transform', `translate(${m.l},0)`)
+      .call(d3.axisLeft(y).ticks(4).tickSize(-(pw - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4));
+    svg.append('g').attr('transform', `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).tickFormat((mo) => 'JFMAMJJASOND'[mo - 1]).tickSizeOuter(0));
+    svg.append('text').attr('class', 'mu-ptitle').attr('x', m.l).attr('y', 14).text(pnl.title);
+    if ((anom || pnl.zero) && y.domain()[0] < 0) {
+      svg.append('line').attr('x1', m.l).attr('x2', pw - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)');
+    }
+    pnl.series.forEach((s, i) => {
+      if (s.band) {
+        svg.append('path').attr('d', d3.area().defined((r) => ok(r[s.band[0]]) && ok(r[s.band[1]]))
+          .x((r) => x(r.month)).y0((r) => y(r[s.band[0]])).y1((r) => y(r[s.band[1]]))(full))
+          .style('fill', s.color).style('fill-opacity', 0.18);
+      }
+      svg.append('path').attr('d', d3.line().defined((r) => ok(r[s.k])).x((r) => x(r.month)).y((r) => y(r[s.k]))(full))
+        .attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2);
+      svg.append('g').selectAll('circle').data(rows.filter((r) => ok(r[s.k]))).join('circle')
+        .attr('cx', (r) => x(r.month)).attr('cy', (r) => y(r[s.k])).attr('r', 2.6).style('fill', s.color);
+      if (s.label) {
+        const lx = m.l + 4 + i * 72;
+        svg.append('line').attr('x1', lx).attr('x2', lx + 12).attr('y1', m.t + 4).attr('y2', m.t + 4).style('stroke', s.color).attr('stroke-width', 2);
+        svg.append('text').attr('x', lx + 16).attr('y', m.t + 8).text(s.label);
+      }
+    });
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (r) => x(r.month) - x.step() / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b)
+      .attr('fill', 'transparent')
+      .on('pointermove', (event, r) => {
+        const [px, py] = d3.pointer(event, el);
+        const lines = [mu.line(d3.timeFormat('%B')(new Date(2001, r.month - 1, 1)), `${r.images} images`)];
+        for (const s of pnl.series) {
+          if (!ok(r[s.k])) continue;
+          lines.push(mu.line(s.label || 'Median', s.f(r[s.k])));
+          if (s.band && ok(r[s.band[0]])) lines.push(mu.line('Quartiles', `${s.f(r[s.band[0]])} to ${s.f(r[s.band[1]])}`));
+        }
+        mu.tip(el, tip, lines, px, py);
+      })
+      .on('pointerleave', () => { tip.hidden = true; });
+  }
+});
+
+dash.draw('spectral_table', (tbody) => {
+  const d = dash.data('spectral_stats');
+  const tr = (cells, cls) => {
+    const row = document.createElement('tr');
+    if (cls) row.className = cls;
+    for (const c of cells) { const td = document.createElement('td'); td.textContent = c; row.append(td); }
+    return row;
+  };
+  if (d.status !== 'ok') { tbody.replaceChildren(tr([d.status === 'error' ? "The spectral metrics didn't load." : '—'])); return; }
+  const cells = (r) => [String(r.images), mu.fmt(r.sam_median), mu.fmt(r.sam_p90), mu.fmt(r.ed_median), mu.fmt(r.ed_p90)];
+  const out = d.data.map((r) => tr([r.id === 'all' ? 'All stations' : r.station.replace(/_/g, ' '), ...cells(r)], r.id === 'all' ? 'mu-all' : ''));
+  if (!out.length) out.push(tr(['No image with all the chosen bands meets these criteria.']));
+  tbody.replaceChildren(...out);
+});
+
+// ---------------------------------------------------------------- data and defaults
+dash.start({
+  datasets: {
+    aeronet_oc: 'data/aeronet_oc_grs_3.1.1.csv.gz',
+    hypernets: 'data/hypernets_grs_3.1.1.csv.gz',
+    stations: 'data/stations.csv',
+  },
+  defaults: {network: 'AERONET-OC', station: '', platform: '', level: '', insitu: 'Rrs_insitu', log: false,
+    maxLag: 60, minValid: 0.5, maxCv: 0.2, maxAot: 1, maxGlint: 0.1, samBands: 'vis', seasonRaw: false},
+});
+</script>
+</body>
+</html>

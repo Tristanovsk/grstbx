@@ -33,6 +33,16 @@ grstbx-validation matchups -o /data/satellite/validation/matchups/grs_3.1.1.csv
 grstbx-validation dashboard /data/satellite/validation/matchups/grs_3.1.1.csv --show
 ```
 
+```{admonition} Online dashboard of the GRS 3.1.1 matchups
+:class: tip
+
+The <a href="../validation_dashboard/index.html">dashboard of the Sentinel-2 matchups of GRS 3.1.1</a> with
+the AERONET-OC stations and the HYPERNETS sites runs in the browser, without installation: quality criteria,
+scatter plots and statistics by band and station, relative residuals, spectral angle and Euclidean distance, per
+year and per month of the season. Its data are the matchup tables of this chain, trimmed by
+{download}`matchups_for_dashboard.py <aeronet_oc_validation/matchups_for_dashboard.py>`.
+```
+
 The notebooks of the chain are {doc}`aeronet_oc_validation/aeronet_oc_s2_l1c_subsets` (the dataset) and
 {doc}`aeronet_oc_validation/grs_aeronet_oc_validation` (GRS, matchups, statistics and dashboard), with the
 scripts {download}`aeronet_oc_s2_subsets.py <aeronet_oc_validation/aeronet_oc_s2_subsets.py>` and

@@ -22,6 +22,13 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Documentation
 
+- Online dashboard of the GRS 3.1.1 Sentinel-2 matchups with AERONET-OC and HYPERNETS
+  (`validation_dashboard/` at the root of the documentation site, linked from the validation pages): static page
+  that runs in the browser on the trimmed matchup tables (gzip-compressed CSV, 0.7 MB): quality criteria, scatter
+  plots and statistics by band and station, relative residuals, MdSA heat map, spectral angle and Euclidean
+  distance (overall, by station, per year), seasonal cycle of the errors and of their drivers (sun zenith, in situ
+  Rrs(560), AOT); the address keeps the chosen view. `matchups_for_dashboard.py --gzip` writes its data
+  reproducibly.
 - CNES TREX datalake batch notebooks, safer long batches: assumerole tried 4 times with a growing delay (120 s
   timeout per attempt instead of 900 s); first login of each SLURM array task delayed by 0-60 s (no burst of
   logins when the tasks start together); a failed renewal of the credentials no longer stops the task (images

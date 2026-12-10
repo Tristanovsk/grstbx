@@ -1,7 +1,8 @@
 # Validation with in situ data
 
 The validation of the GRS L2A products with the AERONET-OC stations, on a dataset of Sentinel-2 subsets and with a
-dashboard of the matchups, is described in {doc}`aeronet_oc_validation`.
+dashboard of the matchups, is described in {doc}`aeronet_oc_validation`; the matchups of GRS 3.1.1 with AERONET-OC
+and HYPERNETS can be explored online in the <a href="../validation_dashboard/index.html">validation dashboard</a>.
 
 The notebooks are rendered with the outputs of their last run. The input data are not distributed with
 grstbx: set the paths of their configuration cell to run them on your own data.

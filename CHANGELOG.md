@@ -28,7 +28,10 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
   plots and statistics by band and station, relative residuals, MdSA heat map, spectral angle and Euclidean
   distance (overall, by station, per year), seasonal cycle of the errors and of their drivers (sun zenith, in situ
   Rrs(560), AOT); the address keeps the chosen view. `matchups_for_dashboard.py --gzip` writes its data
-  reproducibly.
+  reproducibly. The scatter plots colour the points by a parameter of the matchups (station, platform, level,
+  aerosol model, year, time lag, AOT, sunglint, sun zenith, valid fraction, CV) with a chosen colormap and
+  opacity, and draw the regression line also where it leaves the plot; the page recomputes only what a change
+  affects and draws the charts as they scroll into view, and fits a phone screen.
 - CNES TREX datalake batch notebooks, safer long batches: assumerole tried 4 times with a growing delay (120 s
   timeout per attempt instead of 900 s); first login of each SLURM array task delayed by 0-60 s (no burst of
   logins when the tasks start together); a failed renewal of the credentials no longer stops the task (images

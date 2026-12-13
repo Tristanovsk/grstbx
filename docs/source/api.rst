@@ -256,6 +256,30 @@ line ``grstbx-validation``), and dashboard of the matchups (:mod:`grstbx.validat
 
    grstbx.validation_app.MatchupDashboard
 
+Validation of the L2B products with in situ samples
+---------------------------------------------------
+
+Matchups of the GRSl2bgen L2B products of whole tiles with the samples of the in situ validation database
+(REPHY, MOLIT, SRN, ARCHYD...), quality criteria and statistics by variable and algorithm
+(:mod:`grstbx.validation_l2b`, command line ``grstbx-validation-l2b``).
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   grstbx.validation_l2b.list_products
+   grstbx.validation_l2b.open_product
+   grstbx.validation_l2b.l2a_path
+   grstbx.validation_l2b.tile_bounds
+   grstbx.validation_l2b.read_insitu
+   grstbx.validation_l2b.stations_on_grid
+   grstbx.validation_l2b.extract_l2b
+   grstbx.validation_l2b.extract_l2a
+   grstbx.validation_l2b.matchup_table
+   grstbx.validation_l2b.quality
+   grstbx.validation_l2b.long_table
+   grstbx.validation_l2b.metrics_table
+
 Masking
 -------
 

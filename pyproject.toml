@@ -65,6 +65,8 @@ grstbx-viewer = "grstbx.app:main"
 grstbx-s3-bucket = "grstbx.bucket:main"
 # validation of GRS with AERONET-OC on the subsets of the bucket aeronet-oc: GRS runs, matchups, dashboard
 grstbx-validation = "grstbx.validation:main"
+# validation of the GRSl2bgen L2B products with in situ samples (validation database): matchups on whole tiles
+grstbx-validation-l2b = "grstbx.validation_l2b:main"
 
 [project.optional-dependencies]
 # Jupyter environment to run the notebooks and the interactive viewers

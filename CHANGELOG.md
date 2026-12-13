@@ -55,6 +55,16 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
   start of each task (`klist -s`) and its validity printed with the `sbatch` command; L1C listed month by month
   (`{month}` in `l1c_layout`) instead of the whole year; adaptive retries of the datalake requests.
 
+### Fixed
+
+- `grstbx.validation_algo`: no sun zenith angle (hence no QAA transparency products) for an observation dated to
+  the day only (`time_precision` `day`, time 00:00) unless the source gives the time of the radiometry; it was
+  computed at 00:00 UTC, i.e. at night (GLORIA 385, BRAZA 271 and China lakes 11 observations). New column
+  `time_rrs_known`.
+- `grstbx.validation_algo.quality`: datasets without an Rrs flag (`qc_rrs` empty: GLORIA, BRAZA, China lakes)
+  were all rejected; their overall flag `qc_flag`, which sums up the spectral quality control of the source, now
+  stands for it.
+
 ## [2.9.1] - 2026-11-20
 
 Fix of the CAMS surface pressure of the AERONET-OC validation tutorial and update of the CNES TREX batch notebooks.

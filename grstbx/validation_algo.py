@@ -41,7 +41,7 @@ PAIRS = {**L2B_PAIRS, 'kd490': ('Kd490_KD2', 'Kd490_Lee13')}
 #: in situ columns kept in the matchup table
 INSITU_COLUMNS = ['obs_id', 'source_id', 'subsource', 'time', 'lat', 'lon', 'water_body', 'country', 'site_name',
                   'rrs_method', 'qc_rrs', 'qc_flag', 'chla', 'chla_hplc', 'chla_method', 'tss', 'turbidity',
-                  'turbidity_unit', 'acdom440', 'secchi', 'kd490', 'bottom_depth']
+                  'turbidity_unit', 'acdom440', 'secchi', 'kd490', 'bottom_depth', 'time_precision']
 #: rrs_method -> protocol of the variables src_time_rrs_<protocol> (SCHEMA of the validation database)
 RRS_PROTOCOLS = {'skylight_blocked': 'swr', 'above_water': 'awr'}
 #: default quality criteria: Rrs flag of the source (0 good), all the bands to 865 nm
@@ -72,11 +72,16 @@ def read_insitu(dataset, db=INSITU_DB, variables=INSITU_COLUMNS):
     # time of the radiometry: src_time_rrs_<protocol> of the protocol of Rrs when the source gives it (telquel),
     # else the time of the observation
     table['time_rrs'] = pd.to_datetime(table['time'])
+    from_source = np.zeros(len(table), bool)
     for method, protocol in RRS_PROTOCOLS.items():
         var = f'src_time_rrs_{protocol}'
         if var in ds and 'rrs_method' in table:
             use = (table.rrs_method == method).values & ~np.isnat(ds[var].values)
             table.loc[use, 'time_rrs'] = ds[var].values[use]
+            from_source |= use
+    # an observation dated to the day only (00:00) gives no time of day, hence no sun position
+    day_only = (table['time_precision'] == 'day').values if 'time_precision' in table else np.zeros(len(table), bool)
+    table['time_rrs_known'] = from_source | (~day_only & table['time_rrs'].notna().values)
     rrs = ds['Rrs'].load().assign_coords(obs=np.arange(len(keep)))
     ds.close()
     return table, rrs
@@ -185,8 +190,8 @@ def matchup_table(datasets, db=INSITU_DB, sensor='S2A'):
         insitu['n_bands'] = visible.notnull().sum('wl').values
         for w in bands.wl.values:
             insitu[f'Rrs_{w}'] = bands.sel(wl=w).values
-        # sun at the time of the radiometry (UTC)
-        insitu['sza'] = sun_zenith(insitu.time_rrs, insitu.lat, insitu.lon)
+        # sun at the time of the radiometry (UTC); unknown for a date without time (no QAA transparency then)
+        insitu['sza'] = np.where(insitu.time_rrs_known, sun_zenith(insitu.time_rrs, insitu.lat, insitu.lon), np.nan)
         l2b = l2b_from_rrs(bands, insitu.sza.values)
         tables.append(pd.concat([insitu, l2b], axis=1))
     table = pd.concat(tables, ignore_index=True)
@@ -197,10 +202,15 @@ def matchup_table(datasets, db=INSITU_DB, sensor='S2A'):
 
 def quality(table, qc_rrs=QC['qc_rrs'], max_negative=QC['max_negative'], min_bands=9):
     """In situ Rrs accepted: flag of the source in ``qc_rrs`` (None: all), at most ``max_negative`` negative
-    bands in 400-865 nm and at least ``min_bands`` bands (443 to 865 nm) covered."""
+    bands in 400-865 nm and at least ``min_bands`` bands (443 to 865 nm) covered. Where a dataset has no Rrs flag
+    (``qc_rrs`` empty), its overall flag ``qc_flag`` stands for it: for GLORIA, BRAZA and China lakes it sums up
+    the spectral quality control of the source (noisy red or blue, baseline shift, QWIP...)."""
     ok = table.n_bands >= min_bands
-    if qc_rrs is not None and 'qc_rrs' in table:
-        ok &= table.qc_rrs.isin(qc_rrs)
+    if qc_rrs is not None:
+        flag = table['qc_rrs'] if 'qc_rrs' in table else pd.Series(np.nan, index=table.index)
+        if 'qc_flag' in table:
+            flag = flag.fillna(table['qc_flag'])
+        ok &= flag.isin(qc_rrs)
     if max_negative is not None:
         ok &= table.n_negative <= max_negative
     return ok

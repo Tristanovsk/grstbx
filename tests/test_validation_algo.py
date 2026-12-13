@@ -30,3 +30,25 @@ def test_quality():
     t = pd.DataFrame({'qc_rrs': [0, 1, 0, 0], 'n_negative': [0, 0, 1, 0], 'n_bands': [9, 9, 9, 7]})
     assert va.quality(t).tolist() == [True, False, False, False]
     assert va.quality(t, qc_rrs=None, max_negative=None, min_bands=7).all()
+    # no Rrs flag (other datasets): the overall flag of the source stands for it
+    t = pd.DataFrame({'qc_rrs': [0, np.nan, np.nan, np.nan], 'qc_flag': [1, 0, 1, np.nan], 'n_negative': 0, 'n_bands': 9})
+    assert va.quality(t).tolist() == [True, True, False, False]
+
+
+def test_read_insitu_time_of_radiometry(tmp_path):
+    # obs 0: date only; obs 1: minute; obs 2: date only but radiometer time given by the source; obs 3: no Rrs
+    (tmp_path / 'harmonised').mkdir()
+    rrs = np.full((4, 2), 0.01)
+    rrs[3] = np.nan
+    ds = xr.Dataset({'Rrs': (('obs', 'wl'), rrs),
+                     'time': ('obs', pd.to_datetime(['2020-06-01T00:00', '2020-06-01T10:30', '2020-06-02T00:00', '2020-06-03T00:00'])),
+                     'time_precision': ('obs', ['day', 'minute', 'day', 'minute']),
+                     'rrs_method': ('obs', ['above_water'] * 4),
+                     'src_time_rrs_awr': ('obs', pd.to_datetime([None, None, '2020-06-02T11:00', None])),
+                     'lat': ('obs', [45.] * 4), 'lon': ('obs', [0.] * 4)},
+                    coords={'wl': [443, 490]})
+    ds.to_netcdf(tmp_path / 'harmonised' / 'test.nc')
+    table, rrs = va.read_insitu('test', db=tmp_path)
+    assert len(table) == 3 and rrs.sizes['obs'] == 3
+    assert table.time_rrs_known.tolist() == [False, True, True]
+    assert table.time_rrs[2] == pd.Timestamp('2020-06-02T11:00')

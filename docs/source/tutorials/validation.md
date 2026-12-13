@@ -59,6 +59,29 @@ It compares the chlorophyll-a and suspended particulate matter of the GRS L2B pr
 - matchups within one day ({func}`~grstbx.matchup.get_matchups`) and agreement statistics
   ({func}`~grstbx.matchup.matchup_metrics`, {func}`~grstbx.matchup.plot_matchup`).
 
+## L2B on a whole tile: chlorophyll-a and turbidity against REPHY and MOLIT
+
+The third notebook validates the GRSl2bgen L2B products (v1.2.0 on GRS 3.1.1) of the whole Sentinel-2 tile 30TWT
+(Loire and Vilaine estuaries, 2015-2026) with the REPHY samples and the MOLIT buoy of the in situ validation
+database, with {mod}`grstbx.validation_l2b`:
+
+- matchup table made once on the archive (`grstbx-validation-l2b matchups`): for each image and station with a
+  sample within 24 h, medians of every L2B variable in a 3 x 3 box at the station, optical water types, suspect
+  L2B flags and L2A Rrs; REPHY local times converted to UTC,
+- quality criteria ({func}`~grstbx.validation_l2b.quality`), in situ quality flags
+  ({func}`~grstbx.validation_l2b.long_table`) and statistics by algorithm, dataset, station and optical water type
+  ({func}`~grstbx.validation_l2b.metrics_table`), effect of the time lag, time series at a station,
+- table trimmed for the interactive dashboard of the matchups by
+  {download}`l2b_matchups_for_dashboard.py <validation/l2b_matchups_for_dashboard.py>`.
+
+```python
+from grstbx import validation_l2b as v2b
+
+table = pd.read_csv('l2b_30TWT_rephy_molit.csv')
+long = v2b.long_table(table[v2b.quality(table)])      # one row per matchup, variable and algorithm
+v2b.metrics_table(long[(long.insitu > 0) & (long.sat > 0)])
+```
+
 The notebooks are in
 [`docs/source/tutorials/validation/`](https://github.com/Tristanovsk/grstbx/tree/main/docs/source/tutorials/validation).
 
@@ -67,4 +90,5 @@ The notebooks are in
 
 validation/grstbx_l2a_hypernets_matchup
 validation/grstbx_l2b_hypernets_matchup
+validation/grstbx_l2b_30TWT_rephy_molit
 ```

@@ -14,6 +14,12 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
   `catalogue`); windows of many sites read in processes (`read_l1c_windows`).
 - Documentation: section "Images and catalogues of sites" with two notebooks (RGB, ReGB and Rrs of a site;
   catalogue of AERONET-OC stations from CDSE).
+- `grstbx.validation_l2b` and the command `grstbx-validation-l2b`: validation of the GRSl2bgen L2B
+  water-quality products on whole tiles with the in situ samples of the validation database (REPHY, MOLIT, SRN,
+  ARCHYD...; REPHY local times converted to UTC, surface samples): for each image and station with a sample
+  within a lag, medians of every L2B variable in a box at the station, optical water types, suspect L2B flags and
+  the L2A Rrs; quality criteria kept as columns (`quality`), long table by variable and algorithm with the in
+  situ quality flags (`long_table`), statistics (`metrics_table`).
 
 ### Changed
 
@@ -22,6 +28,11 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Documentation
 
+- Notebook of the validation of the L2B products of the tile 30TWT with REPHY and MOLIT
+  (`tutorials/validation/grstbx_l2b_30TWT_rephy_molit.ipynb`): quality criteria, statistics by algorithm, dataset,
+  station and optical water type, effect of the time lag, time series at a station; script
+  `l2b_matchups_for_dashboard.py` that trims the matchup table for the dashboard of the L2B matchups and checks
+  that the default criteria keep the same matchups.
 - Online dashboard of the GRS 3.1.1 Sentinel-2 matchups with AERONET-OC and HYPERNETS
   (`validation_dashboard/` at the root of the documentation site, linked from the validation pages): static page
   that runs in the browser on the trimmed matchup tables (gzip-compressed CSV, 0.7 MB): quality criteria, scatter

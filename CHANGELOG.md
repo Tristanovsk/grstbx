@@ -14,6 +14,11 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
   `catalogue`); windows of many sites read in processes (`read_l1c_windows`).
 - Documentation: section "Images and catalogues of sites" with two notebooks (RGB, ReGB and Rrs of a site;
   catalogue of AERONET-OC stations from CDSE).
+- `grstbx.validation_algo` and the command `grstbx-validation-algo`: validation of the GRSl2bgen algorithms alone,
+  without atmospheric correction: in situ Rrs of the validation database (e.g. `telquel`) convolved with the MSI
+  bands, processed by the GRSl2bgen chain as a one-line image (OWT, SPM, Chl-a, CDOM, transparency with the sun
+  zenith angle at the time of the radiometry) and paired with the in situ values of the same event; quality
+  criteria, long table and statistics as in `validation_l2b` (adds Kd490).
 - `grstbx.validation_l2b` and the command `grstbx-validation-l2b`: validation of the GRSl2bgen L2B
   water-quality products on whole tiles with the in situ samples of the validation database (REPHY, MOLIT, SRN,
   ARCHYD...; REPHY local times converted to UTC, surface samples): for each image and station with a sample

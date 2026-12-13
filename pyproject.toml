@@ -67,6 +67,8 @@ grstbx-s3-bucket = "grstbx.bucket:main"
 grstbx-validation = "grstbx.validation:main"
 # validation of the GRSl2bgen L2B products with in situ samples (validation database): matchups on whole tiles
 grstbx-validation-l2b = "grstbx.validation_l2b:main"
+# GRSl2bgen algorithms alone, on the in situ Rrs of the validation database convolved with the MSI bands
+grstbx-validation-algo = "grstbx.validation_algo:main"
 
 [project.optional-dependencies]
 # Jupyter environment to run the notebooks and the interactive viewers

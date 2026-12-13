@@ -6,6 +6,65 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ## [Unreleased]
 
+### Added
+
+- `grstbx.quicklook`: quicklooks of sites at 10 m from Sentinel-2 Level-1C windows read in place (local `.SAFE`
+  or CDSE `s3://eodata`), RGB (B04, B03, B02) and red-edge ReGB (B05, B03, B02) composites with a contrast
+  separating water and land, true-colour images of the GRS Rrs, and catalogues of sites (grid of quicklooks,
+  `catalogue`); windows of many sites read in processes (`read_l1c_windows`).
+- Documentation: section "Images and catalogues of sites" with two notebooks (RGB, ReGB and Rrs of a site;
+  catalogue of AERONET-OC stations from CDSE).
+- `grstbx.validation_algo` and the command `grstbx-validation-algo`: validation of the GRSl2bgen algorithms alone,
+  without atmospheric correction: in situ Rrs of the validation database (e.g. `telquel`) convolved with the MSI
+  bands, processed by the GRSl2bgen chain as a one-line image (OWT, SPM, Chl-a, CDOM, transparency with the sun
+  zenith angle at the time of the radiometry) and paired with the in situ values of the same event; quality
+  criteria, long table and statistics as in `validation_l2b` (adds Kd490).
+- `grstbx.validation_l2b` and the command `grstbx-validation-l2b`: validation of the GRSl2bgen L2B
+  water-quality products on whole tiles with the in situ samples of the validation database (REPHY, MOLIT, SRN,
+  ARCHYD...; REPHY local times converted to UTC, surface samples): for each image and station with a sample
+  within a lag, medians of every L2B variable in a box at the station, optical water types, suspect L2B flags and
+  the L2A Rrs; quality criteria kept as columns (`quality`), long table by variable and algorithm with the in
+  situ quality flags (`long_table`), statistics (`metrics_table`).
+
+### Changed
+
+- `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
+- `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
+
+### Documentation
+
+- Notebook of the validation of the L2B products of the tile 30TWT with REPHY and MOLIT
+  (`tutorials/validation/grstbx_l2b_30TWT_rephy_molit.ipynb`): quality criteria, statistics by algorithm, dataset,
+  station and optical water type, effect of the time lag, time series at a station; script
+  `l2b_matchups_for_dashboard.py` that trims the matchup table for the dashboard of the L2B matchups and checks
+  that the default criteria keep the same matchups.
+- Online dashboard of the GRS 3.1.1 Sentinel-2 matchups with AERONET-OC and HYPERNETS
+  (`validation_dashboard/` at the root of the documentation site, linked from the validation pages): static page
+  that runs in the browser on the trimmed matchup tables (gzip-compressed CSV, 0.7 MB): quality criteria, scatter
+  plots and statistics by band and station, relative residuals, MdSA heat map, spectral angle and Euclidean
+  distance (overall, by station, per year), seasonal cycle of the errors and of their drivers (sun zenith, in situ
+  Rrs(560), AOT); the address keeps the chosen view. `matchups_for_dashboard.py --gzip` writes its data
+  reproducibly. The scatter plots colour the points by a parameter of the matchups (station, platform, level,
+  aerosol model, year, time lag, AOT, sunglint, sun zenith, valid fraction, CV) with a chosen colormap and
+  opacity, and draw the regression line also where it leaves the plot; the page recomputes only what a change
+  affects and draws the charts as they scroll into view, and fits a phone screen.
+- CNES TREX datalake batch notebooks, safer long batches: assumerole tried 4 times with a growing delay (120 s
+  timeout per attempt instead of 900 s); first login of each SLURM array task delayed by 0-60 s (no burst of
+  logins when the tasks start together); a failed renewal of the credentials no longer stops the task (images
+  still to download recorded as `not started`, left to a next run, summary saved); Kerberos ticket checked at the
+  start of each task (`klist -s`) and its validity printed with the `sbatch` command; L1C listed month by month
+  (`{month}` in `l1c_layout`) instead of the whole year; adaptive retries of the datalake requests.
+
+### Fixed
+
+- `grstbx.validation_algo`: no sun zenith angle (hence no QAA transparency products) for an observation dated to
+  the day only (`time_precision` `day`, time 00:00) unless the source gives the time of the radiometry; it was
+  computed at 00:00 UTC, i.e. at night (GLORIA 385, BRAZA 271 and China lakes 11 observations). New column
+  `time_rrs_known`.
+- `grstbx.validation_algo.quality`: datasets without an Rrs flag (`qc_rrs` empty: GLORIA, BRAZA, China lakes)
+  were all rejected; their overall flag `qc_flag`, which sums up the spectral quality control of the source, now
+  stands for it.
+
 ## [2.9.1] - 2026-11-20
 
 Fix of the CAMS surface pressure of the AERONET-OC validation tutorial and update of the CNES TREX batch notebooks.

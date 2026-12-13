@@ -78,8 +78,12 @@ QC = {'max_lag_min': 60, 'min_valid': 0.5, 'max_cv': 0.2, 'levels': ('lev20', 'l
 # ------------------------------------------------------------------------------------------------------------
 
 def _local(href, root=DATA_ROOT, url=BUCKET_URL):
-    """Local path of an asset of the bucket."""
-    return Path(root) / href[len(url):] if href.startswith(url) else Path(href)
+    """Local path of an asset of the bucket (``url``, or any ``s3://<bucket>/``: aeronet-oc, telquel...)."""
+    if href.startswith(url):
+        return Path(root) / href[len(url):]
+    if href.startswith('s3://'):
+        return Path(root) / href[len('s3://'):].partition('/')[2]
+    return Path(href)
 
 
 def read_items(catalog=None, stations=None, start=None, end=None, root=DATA_ROOT):
@@ -99,7 +103,10 @@ def read_items(catalog=None, stations=None, start=None, end=None, root=DATA_ROOT
     if catalog.is_dir():
         catalog = catalog / 'catalog.json'
     if catalog.name == 'catalog.json':
-        catalog = catalog.parent / 's2-l1c-aeronet-oc' / 'items.json'
+        # the collection of the catalogue (s2-l1c-aeronet-oc, s2-l1c-telquel...): its first child
+        links = json.loads(catalog.read_text()).get('links', []) if catalog.exists() else []
+        child = next((ln['href'] for ln in links if ln.get('rel') == 'child'), './s2-l1c-aeronet-oc/collection.json')
+        catalog = (catalog.parent / child).parent / 'items.json'
     items = json.loads(catalog.read_text())['features']
     rows = []
     for item in items:
@@ -392,27 +399,49 @@ def add_aerosol_model(table, workers=8):
     return table
 
 
+def _window_half(window, size):
+    """Half width (pixels) of the window of :func:`window_mask` around the centre."""
+    return int(size[1]) if window == 'ring' else int(size) // 2
+
+
+def _extract_one(args):
+    """:func:`extract_window` on one L2A product, reading only the window around the centre (station)."""
+    path, window, size, platform_nir = args
+    try:
+        with xr.open_dataset(path) as ds:
+            version = str(ds.attrs.get('version', ''))
+            model, mixture = aerosol_model(ds.attrs)
+            ds = ds[[v for v in ('Rrs', 'mask', 'aot550', 'BRDFg', 'wind', 'sza', 'vza', 'raa') if v in ds]]
+            # the window keeps the centre pixel of the product at its centre (ny // 2, nx // 2), so that
+            # window_mask gives the same pixels as on the whole product
+            h = _window_half(window, size)
+            cy, cx = ds.sizes['y'] // 2, ds.sizes['x'] // 2
+            ds = ds.isel(y=slice(max(cy - h, 0), cy + h + 1), x=slice(max(cx - h, 0), cx + h + 1))
+            ds = to_float32(ds).load()              # half the memory of the float64 decoding
+        return {'l2a': str(path), 'version': version, 'aerosol_model': model, 'aerosol_combination': mixture,
+                **extract_window(ds, window, size, platform_nir)}
+    except Exception as exc:
+        return {'l2a': str(path), 'error': f'{type(exc).__name__}: {exc}'}
+
+
 def extract_l2a(paths, window='ring', size=(4, 7), platform_nir=8e-4, workers=4):
     """
     :func:`extract_window` for a list of L2A products (NetCDF files), read in parallel.
 
+    The products are read in ``workers`` processes (the lock of HDF5 serialises the reads of threads: 4 threads
+    were slower than 1), and only the window around the station is read and decoded (1.3 to 6 times faster than the
+    whole products with threads on samples of 40 to 60 subsets, depending on the load of the disk; same
+    statistics).
+
     :return: DataFrame, one row per product: l2a, version, aerosol_model, aerosol_combination (see
              :func:`aerosol_model`) and the statistics
     """
-    def one(path):
-        try:
-            with xr.open_dataset(path) as ds:
-                version = str(ds.attrs.get('version', ''))
-                model, mixture = aerosol_model(ds.attrs)
-                ds = ds[[v for v in ('Rrs', 'mask', 'aot550', 'BRDFg', 'wind', 'sza', 'vza', 'raa') if v in ds]]
-                ds = to_float32(ds).load()          # half the memory of the float64 decoding
-            return {'l2a': str(path), 'version': version, 'aerosol_model': model, 'aerosol_combination': mixture,
-                    **extract_window(ds, window, size, platform_nir)}
-        except Exception as exc:
-            return {'l2a': str(path), 'error': f'{type(exc).__name__}: {exc}'}
-
-    with ThreadPoolExecutor(max(1, workers)) as pool:
-        return pd.DataFrame(list(pool.map(one, [str(p) for p in paths])))
+    jobs = [(str(p), window, size, platform_nir) for p in paths]
+    if workers <= 1 or len(jobs) <= 1:
+        return pd.DataFrame([_extract_one(j) for j in jobs])
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(min(workers, len(jobs))) as pool:
+        return pd.DataFrame(list(pool.map(_extract_one, jobs, chunksize=16)))
 
 
 # ------------------------------------------------------------------------------------------------------------
@@ -525,9 +554,9 @@ def convolve_srf(rrs, srf, bands=S2_BANDS):
     srf = srf.sel(wl=[wl for wl in bands if wl in srf.wl.values])
     srf = srf.rename(wl='band', wl_hr='wl').interp(wl=rrs.wl.values).fillna(0)
     srf = srf / srf.sum('wl')
-    valid = rrs.notnull()
-    out = (rrs.fillna(0) * srf).sum('wl') / (valid * srf).sum('wl')
-    coverage = (valid * srf).sum('wl')
+    # dot products: no (obs, band, wl) intermediate (10 000 spectra x 751 nm: 2 GB and 46 s -> 0.3 GB and 3 s)
+    coverage = xr.dot(rrs.notnull().astype(srf.dtype), srf, dim='wl')
+    out = xr.dot(rrs.fillna(0), srf, dim='wl') / coverage
     return out.where(coverage >= 0.99).rename(band='wl')
 
 

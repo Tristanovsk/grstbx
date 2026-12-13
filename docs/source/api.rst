@@ -88,6 +88,34 @@ keys of a CDSE account.
    grstbx.download.s3cmd_commands
    grstbx.download.cdse_storage_options
 
+Quicklooks and catalogues of sites
+----------------------------------
+
+RGB and red-edge (ReGB) composites at 10 m of Sentinel-2 Level-1C windows read in place (local or CDSE),
+true-colour images of the GRS Rrs, and catalogues of sites (see :doc:`tutorials/quicklooks`).
+
+.. code-block:: python
+
+   from grstbx import quicklook as ql
+
+   win = ql.read_l1c_window(safe, lon, lat, size=5000, composite='regb')
+   ql.catalogue([ql.QuickLook('site', win)], 'catalogue.jpg')
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   grstbx.quicklook.read_l1c_window
+   grstbx.quicklook.read_l1c_windows
+   grstbx.quicklook.read_rrs_window
+   grstbx.quicklook.band_paths
+   grstbx.quicklook.stretch_toa
+   grstbx.quicklook.stretch_rrs
+   grstbx.quicklook.plot_quicklook
+   grstbx.quicklook.scale_bar
+   grstbx.quicklook.catalogue
+   grstbx.quicklook.QuickLook
+
 Batch processing
 ----------------
 
@@ -227,6 +255,30 @@ line ``grstbx-validation``), and dashboard of the matchups (:mod:`grstbx.validat
    :nosignatures:
 
    grstbx.validation_app.MatchupDashboard
+
+Validation of the L2B products with in situ samples
+---------------------------------------------------
+
+Matchups of the GRSl2bgen L2B products of whole tiles with the samples of the in situ validation database
+(REPHY, MOLIT, SRN, ARCHYD...), quality criteria and statistics by variable and algorithm
+(:mod:`grstbx.validation_l2b`, command line ``grstbx-validation-l2b``).
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   grstbx.validation_l2b.list_products
+   grstbx.validation_l2b.open_product
+   grstbx.validation_l2b.l2a_path
+   grstbx.validation_l2b.tile_bounds
+   grstbx.validation_l2b.read_insitu
+   grstbx.validation_l2b.stations_on_grid
+   grstbx.validation_l2b.extract_l2b
+   grstbx.validation_l2b.extract_l2a
+   grstbx.validation_l2b.matchup_table
+   grstbx.validation_l2b.quality
+   grstbx.validation_l2b.long_table
+   grstbx.validation_l2b.metrics_table
 
 Masking
 -------

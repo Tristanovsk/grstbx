@@ -92,6 +92,8 @@ html_logo = '_static/GRS_TBX.svg'
 html_favicon = '_static/GRS_TBX.png'
 
 html_static_path = ['_static']
+# copied as they are to the root of the site: validation_dashboard/ (dashboard of the matchups, static page and data)
+html_extra_path = ['_extra']
 html_css_files = ['custom.css']
 html_show_sourcelink = False
 html_last_updated_fmt = today_fmt

@@ -1,0 +1,81 @@
+2026-12-13 02:30:00 /data jobs done, launching 31TGJ
+2026-12-13 02:30:07 grs 3.1.1 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/grs_v3.1.1/grs (72d72da), GRSl2bgen 1.2.0 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSl2bgen_457721d/GRSl2bgen (457721d), Ta2025 exclusion none
+2026-12-13 02:30:07 1. 241 L1C images ({2025: 184, 2026: 57}, baselines {511: 191, 512: 50}, 83 GB), for 243 old L2A and 249 old L2B products; CAMS: 241 daily, 0 missing 
+2026-12-13 02:30:08 2. 492 old products moved to /data/satellite/Sentinel-2/superseded_31TGJ_v310_20261213
+2026-12-13 02:30:09 3. 241 L1C, 232 to download (75 GB)
+2026-12-13 02:31:59   8/232 {'downloaded': 8}
+2026-12-13 02:33:05   16/232 {'downloaded': 8}
+2026-12-13 02:33:39   24/232 {'downloaded': 8}
+2026-12-13 02:34:17   32/232 {'downloaded': 8}
+2026-12-13 02:36:05   40/232 {'downloaded': 8}
+2026-12-13 02:37:22   48/232 {'downloaded': 8}
+2026-12-13 02:38:39   56/232 {'downloaded': 8}
+2026-12-13 02:39:54   64/232 {'downloaded': 8}
+2026-12-13 02:41:16   72/232 {'downloaded': 8}
+2026-12-13 02:42:39   80/232 {'downloaded': 8}
+2026-12-13 02:44:00   88/232 {'downloaded': 8}
+2026-12-13 02:45:00   96/232 {'downloaded': 8}
+2026-12-13 02:46:03   104/232 {'downloaded': 8}
+2026-12-13 02:47:07   112/232 {'downloaded': 8}
+2026-12-13 02:48:31   120/232 {'downloaded': 8}
+2026-12-13 02:49:28   128/232 {'downloaded': 8}
+2026-12-13 02:51:07   136/232 {'downloaded': 8}
+2026-12-13 02:52:07   144/232 {'downloaded': 8}
+2026-12-13 02:53:08   152/232 {'downloaded': 8}
+2026-12-13 02:54:06   160/232 {'downloaded': 8}
+2026-12-13 02:55:22   168/232 {'downloaded': 8}
+2026-12-13 02:56:27   176/232 {'downloaded': 8}
+2026-12-13 02:57:01   184/232 {'downloaded': 8}
+2026-12-13 02:58:20   192/232 {'downloaded': 8}
+2026-12-13 02:59:33   200/232 {'downloaded': 8}
+2026-12-13 03:00:47   208/232 {'downloaded': 8}
+2026-12-13 03:01:42   216/232 {'downloaded': 8}
+2026-12-13 03:02:40   224/232 {'downloaded': 8}
+2026-12-13 03:04:16   232/232 {'downloaded': 8}
+2026-12-13 03:04:18 4. GRS L2A of 241 images
+2026-12-13 14:31:12 job killed by the global OOM killer at 14:27 (image 228/241 of step 4); relaunched
+2026-12-13 14:33:22 grs 3.1.1 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/grs_v3.1.1/grs (72d72da), GRSl2bgen 1.2.0 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSl2bgen_457721d/GRSl2bgen (457721d), Ta2025 exclusion none
+2026-12-13 14:33:23 1. 241 L1C images ({2025: 184, 2026: 57}, baselines {511: 191, 512: 50}, 83 GB), for 243 old L2A and 249 old L2B products; CAMS: 241 daily, 0 missing 
+2026-12-13 14:33:23 2. 0 old products moved to /data/satellite/Sentinel-2/superseded_31TGJ_v310_20261213
+2026-12-13 14:33:26 3. 241 L1C, 0 to download (0 GB)
+2026-12-13 14:34:03 4. GRS L2A of 241 images
+2026-12-13 14:40:13 resume after OOM kill (14:27, image 229): GRSdriver 2.1.1 pinned, worktree /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSdriver_2.1.1 (16dc21b); images 1-228 used the editable checkout d2d9209, same package code
+2026-12-13 14:43:04 CORRECTION of the 14:40:13 line: that resume never started. The run in progress (job-grs311_31TGJ-20261213-143112, started 14:31 by another launch) imports GRSdriver from the editable checkout (develop d2d9209, same package code as 2.1.1), not from GRSdriver_2.1.1. run.sh pins GRSdriver_2.1.1 for later resumes.
+2026-12-13 14:58:21 killed again by the global OOM killer at 14:57 (step 4); auto-retry up to 6 times (grs311-31TGJ-retry)
+2026-12-13 14:58:33 guarded resume cancelled: another 31TGJ run started
+2026-12-13 15:00:35 grs 3.1.1 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/grs_v3.1.1/grs (72d72da), GRSl2bgen 1.2.0 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSl2bgen_457721d/GRSl2bgen (457721d), Ta2025 exclusion none
+2026-12-13 15:01:28 1. 241 L1C images ({2025: 184, 2026: 57}, baselines {511: 191, 512: 50}, 83 GB), for 243 old L2A and 249 old L2B products; CAMS: 241 daily, 0 missing 
+2026-12-13 15:02:03 2. 0 old products moved to /data/satellite/Sentinel-2/superseded_31TGJ_v310_20261213
+2026-12-13 15:02:22 3. 241 L1C, 0 to download (0 GB)
+2026-12-13 15:03:44 4. GRS L2A of 241 images
+2026-12-13 16:55:05 4. {'skipped': 215, 'done': 15, 'no_water': 11} (summary /data/satellite/Sentinel-2/L2A_zarr/31TGJ_grs311_l2a_20261213T165505.csv)
+2026-12-13 16:55:37 5. GRSl2bgen L2B of 230 products (241 L2A, 230 complete)
+2026-12-13 23:38:31 retry 1 (job-grs311_31TGJ-20261213-145821) ended without done: Failed with result 'oom-kill'.
+2026-12-13 23:51:04 grs 3.1.1 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/grs_v3.1.1/grs (72d72da), GRSl2bgen 1.2.0 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSl2bgen_457721d/GRSl2bgen (457721d), Ta2025 exclusion none
+2026-12-13 23:51:13 1. 241 L1C images ({2025: 184, 2026: 57}, baselines {511: 191, 512: 50}, 83 GB), for 243 old L2A and 249 old L2B products; CAMS: 241 daily, 0 missing 
+2026-12-13 23:51:20 2. 0 old products moved to /data/satellite/Sentinel-2/superseded_31TGJ_v310_20261213
+2026-12-13 23:51:43 3. 241 L1C, 0 to download (0 GB)
+2026-12-13 23:55:00 4. GRS L2A of 241 images
+2026-12-13 23:55:01 4. {'skipped': 230, 'no_water': 11} (summary /data/satellite/Sentinel-2/L2A_zarr/31TGJ_grs311_l2a_20261213T235500.csv)
+2026-12-13 23:56:00 5. GRSl2bgen L2B of 115 products (241 L2A, 230 complete)
+2026-12-14 05:51:04 5. {'done': 115} (summary /data/satellite/Sentinel-2/L2B_zarr/31TGJ_grs311_l2b_20261214T055104.csv)
+2026-12-14 06:01:07 6. STAC catalogue {'grs-l2a': 2765, 'grs-l2b': 2553}, 0 incomplete products left out (0 of 31TGJ)
+2026-12-14 06:01:56 7. 11/241 products OK (check_products.csv)
+2026-12-14 06:01:56 done
+2026-12-14 06:02:44 retry 2: done
+2026-12-14 06:04:57 check recomputed with START = first launch 2026-12-13T02:30 (START was the launch time of the last retry, 23:55, which failed the 230 products of the earlier runs); see check_products.csv
+2026-12-14 09:04:38 grs 3.1.1 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/grs_v3.1.1/grs (72d72da), GRSl2bgen 1.2.0 /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSl2bgen_457721d/GRSl2bgen (457721d), Ta2025 exclusion none
+2026-12-14 09:04:40 1. 241 L1C images ({2025: 184, 2026: 57}, baselines {511: 191, 512: 50}, 83 GB), for 243 old L2A and 249 old L2B products; CAMS: 241 daily, 0 missing 
+2026-12-14 09:04:41 2. 0 old products moved to /data/satellite/Sentinel-2/superseded_31TGJ_v310_20261213
+2026-12-14 09:04:41 3. 241 L1C, 0 to download (0 GB)
+2026-12-14 09:05:10 4. GRS L2A of 241 images
+2026-12-14 09:05:10 4. {'skipped': 230, 'no_water': 11} (summary /data/satellite/Sentinel-2/L2A_zarr/31TGJ_grs311_l2a_20261214T090510.csv)
+2026-12-14 09:05:13 5. GRSl2bgen L2B of 0 products (241 L2A, 230 complete)
+2026-12-14 09:05:13 5. {} (summary /data/satellite/Sentinel-2/L2B_zarr/31TGJ_grs311_l2b_20261214T090513.csv)
+2026-12-14 09:09:48 6. STAC catalogue {'grs-l2a': 2765, 'grs-l2b': 2553}, 0 incomplete products left out (0 of 31TGJ)
+2026-12-14 09:09:51 7. 241/241 products OK (check_products.csv)
+2026-12-14 09:10:16 241 L1C images removed
+2026-12-14 09:10:16 done
+2026-12-14 09:10:27 worktrees grs_v3.1.1, GRSl2bgen_457721d and GRSdriver_2.1.1 removed after the check (241/241 OK)
+2026-12-14 09:10:32 (the 09:10:27 line covers the removal) GRSdriver_2.1.1 can be recreated with: git -C /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSdriver worktree add /home/harmel/Dropbox/Dropbox/work/git/satellite_app/GRSdriver_2.1.1 2.1.1
+2026-12-18 20:25:46 /data/satellite/Sentinel-2/superseded_31TGJ_v310_20261213 removed (492 old products, 243 L2A + 249 L2B, 8.4 GB; list in old_products_31TGJ.csv)

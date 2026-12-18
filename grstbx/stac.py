@@ -81,6 +81,24 @@ def _isotime(value):
     return time.astimezone(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
 
 
+def processing_software(attrs):
+    """
+    ``processing:software`` of a GRS product from its attributes: GRS (``version``), and GRSdriver
+    (``GRSdriver_version``) only if the product has ``GRSdriver_version_from``. Before it, grs took the version
+    of GRSdriver from the metadata of the last install, which was stale with an editable install or a pinned
+    worktree (2.0.4 for the products of 2026 made with GRSdriver 2.1.1): such a version is left out.
+
+    :param attrs: attributes of the product
+    :return: dict (empty if the product has neither)
+    """
+    software = {}
+    if 'version' in attrs:
+        software['GRS'] = str(attrs['version'])
+    if 'GRSdriver_version_from' in attrs and 'GRSdriver_version' in attrs:
+        software['GRSdriver'] = str(attrs['GRSdriver_version'])
+    return software
+
+
 def product_item(path, level):
     """
     STAC Item of a product from its attributes, with the content of the Items of GRSl2bgen. The grid is
@@ -103,7 +121,7 @@ def product_item(path, level):
             'proj:transform': [transform.a, transform.b, transform.c, transform.d, transform.e, transform.f],
             'proj:bbox': list(ds.rio.bounds()),
             'processing:level': level,
-            'processing:software': {'GRS': str(attrs['version'])} if 'version' in attrs else None,
+            'processing:software': processing_software(attrs) or None,
             'processing:datetime': _isotime(attrs['processing_time']) if 'processing_time' in attrs else None,
             'grid:code': f"MGRS-{attrs['tile']}" if 'tile' in attrs else None,
             'eo:cloud_cover': (float(attrs['CLOUD_COVERAGE_ASSESSMENT'])

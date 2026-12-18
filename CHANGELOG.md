@@ -28,6 +28,10 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Changed
 
+- STAC Items: `processing:software` also gives GRSdriver (`GRSdriver_version`), the Level-1 reader that computes
+  the viewing and solar angles, for the products of grs that have `GRSdriver_version_from`. Older products keep
+  only GRS: their `GRSdriver_version` is the version of the last install of GRSdriver, not that of the code that
+  ran (2.0.4 for the products of 2026 made with GRSdriver 2.1.1). New function `stac.processing_software`.
 - `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
 - `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
 

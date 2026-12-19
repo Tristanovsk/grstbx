@@ -279,3 +279,12 @@ def test_batch_and_catalogue_in_bucket(tmp_path, monkeypatch):
         assert any(link['rel'] == 'derived_from' for link in l2b_item['links'])
         data, kind, *_ = open_products([p for p in found.path if 'L2B' in p])
         assert kind == 'L2B'
+
+
+def test_processing_software_leaves_out_the_stale_grsdriver_version():
+    from grstbx.stac import processing_software
+    # products of grs before GRSdriver_version_from: version of the last install, not of the code that ran
+    assert processing_software({'version': '3.1.1', 'GRSdriver_version': '2.0.4'}) == {'GRS': '3.1.1'}
+    assert processing_software({'version': '3.1.1', 'GRSdriver_version': '2.2.0',
+                                'GRSdriver_version_from': 'module'}) == {'GRS': '3.1.1', 'GRSdriver': '2.2.0'}
+    assert processing_software({}) == {}

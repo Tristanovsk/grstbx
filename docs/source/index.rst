@@ -64,6 +64,12 @@ or, without notebook, the web dashboard (see :doc:`tutorials/dashboard`):
    Interactive exploration of a Sentinel-2 L2A time series with :class:`grstbx.visual.ViewSpectral`.
 
 .. toctree::
+   :maxdepth: 1
+   :caption: Latest results
+
+   latest_results
+
+.. toctree::
    :maxdepth: 2
    :caption: User guide
 

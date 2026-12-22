@@ -842,11 +842,10 @@ def _l2a_marker(l2a):
     return opj(zarr_store(l2a), '0', 'mask', 'zarr.json')
 
 
-def _child_main(payload):
+def _run_payload(payload):
     """
-    Child process of one image (:meth:`Batch.process` with ``isolate=True``): ``python -m grstbx.batch <payload>``.
-    `payload`: pickle file of (batch, row, logging level, console logging); the record of the image is written to
-    ``<payload>.out`` (pickle), last: no such file means that the child died.
+    One image in a child process: `payload` is a pickle file of (batch, row, logging level, console logging); the
+    record of the image is written to ``<payload>.out`` (pickle), last: no such file means that the child died.
     """
     with open(payload, 'rb') as f:
         run, row, log_level, log_console = pickle.load(f)
@@ -862,6 +861,69 @@ def _child_main(payload):
     with open(payload + '.part', 'wb') as f:
         pickle.dump(record, f)
     os.replace(payload + '.part', payload + '.out')
+
+
+def _child_main(payload):
+    """Child process of one image (:meth:`Batch.process` with ``isolate=True``): ``python -m grstbx.batch <payload>``
+    (see :func:`_run_payload`)."""
+    _run_payload(payload)
+
+
+def _worker_main(images):
+    """
+    Long-lived child process (:meth:`Batch.run` with ``images_per_process`` > 1): ``python -m grstbx.batch --worker
+    <images>``. It reads the payloads of its images from its standard input, one path per line, and processes them
+    one after the other (:func:`_run_payload`), keeping its imports (GRS, GRSl2bgen, torch) and the models cached by
+    them (OmniCloudMask) from one image to the next. It ends after `images` images or at the end of its input.
+    """
+    for n, line in enumerate(sys.stdin, start=1):
+        _run_payload(line.strip())
+        if n >= images:
+            break
+
+
+def _child_env():
+    """
+    Environment of the child processes: the import path of this process, in the same order, as ``PYTHONPATH``. The
+    children are run with ``python -P``, so that their working folder is not put first on their import path: a
+    checkout there would shadow the packages pinned on ``PYTHONPATH`` (``python -m`` adds it otherwise). The empty
+    entry of an interactive session or notebook (the working folder) is given as that folder, at its place.
+    """
+    path = [p if p else os.getcwd() for p in sys.path]
+    return os.environ | {'PYTHONPATH': os.pathsep.join(dict.fromkeys(path))}
+
+
+class _Worker:
+    """Long-lived child process of :meth:`Batch.run`: one image at a time (``job``), at most ``images``."""
+
+    def __init__(self, images):
+        self.images, self.sent, self.job = images, 0, None
+        self.process = subprocess.Popen([sys.executable, '-P', '-m', 'grstbx.batch', '--worker', str(images)],
+                                        stdin=subprocess.PIPE, text=True, env=_child_env())
+
+    def send(self, i, payload):
+        """Give the image `i` (its payload file) to the worker; False if the worker has died."""
+        self.job, self.sent = (i, payload, time.perf_counter()), self.sent + 1
+        try:
+            self.process.stdin.write(payload + '\n')
+            self.process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            return False
+        return True
+
+    def ended(self):
+        """True once the record of the current image is written, or the worker has died."""
+        return os.path.exists(self.job[1] + '.out') or self.process.poll() is not None
+
+    def retire(self, timeout=None):
+        """End the worker (end of its input) and wait for it; killed if it is still running after `timeout` s."""
+        with contextlib.suppress(OSError):
+            self.process.stdin.close()
+        try:
+            self.process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
 
 
 class Batch:
@@ -923,6 +985,13 @@ class Batch:
                     recorded as a failure of the image instead of stopping the batch. False: in this process,
                     as before (needed to replace ``run_grs`` or ``run_grsl2bgen`` in this process, e.g. in
                     tests)
+    :param images_per_process: with ``isolate``, images processed one after the other by each child process of
+                               :meth:`run` before it ends and a new one takes its place. 1 (default): one process
+                               per image. More: GRS, GRSl2bgen and torch are imported once per process instead of
+                               once per image, and the OmniCloudMask models are kept from one image to the next
+                               (about 100 s per image with GRS 3.1). Each process still has one image at a time, so
+                               that a crash fails that image only; its memory is given back to the system at the
+                               end of the process, every `images_per_process` images
     """
 
     def __init__(self, l2a_dir=None, l2b_dir=None, cams_file_template=None, dem_file_template=None,
@@ -930,7 +999,7 @@ class Batch:
                  scale_aot=1, levname='L2AGRS', suffix=None, l2b_ext='.nc', pyramid=False, stac=True,
                  l2a_stac=False, persist_input=False, level=0, keep_l2a=True, overwrite_l2a=False,
                  overwrite_l2b=False, profile_dir=None, memory_interval=0.5, version=None, work_dir=None,
-                 storage_options=None, isolate=True):
+                 storage_options=None, isolate=True, images_per_process=1):
         self.l2a_dir, self.l2b_dir = l2a_dir, l2b_dir
         self.cams_file_template, self.dem_file_template = cams_file_template, dem_file_template
         self.resolution, self.aot_resolution = resolution, aot_resolution
@@ -946,6 +1015,7 @@ class Batch:
         self._version, self._suffix, self._l2a_ext = version, suffix, l2a_ext
         self._work_dir, self.storage_options = work_dir, storage_options
         self.isolate = isolate
+        self.images_per_process = max(1, int(images_per_process))
 
     @property
     def work_dir(self):
@@ -1148,21 +1218,30 @@ class Batch:
         return clone
 
     def _start(self, row):
-        """Child process of one image (``python -m grstbx.batch``, see :func:`_child_main`): (process, payload,
-        start time). The child gets the import path (``sys.path``) of this process."""
+        """Child process of one image (``python -P -m grstbx.batch``, see :func:`_child_main`): (process, payload,
+        start time). The child gets the import path (``sys.path``) of this process (:func:`_child_env`)."""
+        payload = self._payload(row)
+        child = subprocess.Popen([sys.executable, '-P', '-m', 'grstbx.batch', payload], env=_child_env())
+        return child, payload, time.perf_counter()
+
+    def _payload(self, row):
+        """Pickle file of the work of one image for a child process (see :func:`_run_payload`)."""
         if any(isinstance(row.get(key), str) and is_url(row.get(key)) for key in ('path', 'l2a', 'l2b')):
             self.work_dir          # created here, so that the children and the clean-up share it
         fd, payload = tempfile.mkstemp(prefix=f"grstbx_{row['name'][:60]}_", suffix='.pkl')
         root = logging.getLogger()
         with os.fdopen(fd, 'wb') as f:
             pickle.dump((self._for_child(), row, root.level, bool(root.handlers)), f)
-        env = os.environ | {'PYTHONPATH': os.pathsep.join(p for p in sys.path if p)}
-        child = subprocess.Popen([sys.executable, '-m', 'grstbx.batch', payload], env=env)
-        return child, payload, time.perf_counter()
+        return payload
 
     def _collect(self, row, child, payload, t0):
         """Record written by the child process of an image, once it has ended (:meth:`_killed` if it died)."""
         child.wait()
+        return self._read_record(row, payload, t0, child.returncode)
+
+    def _read_record(self, row, payload, t0, exitcode):
+        """Record of an image written by a child process (:meth:`_killed` if there is none: the child died with
+        `exitcode`); the payload files are removed."""
         record = None
         with contextlib.suppress(OSError, EOFError, pickle.UnpicklingError):
             with open(payload + '.out', 'rb') as f:
@@ -1170,7 +1249,7 @@ class Batch:
         for path in (payload, payload + '.out', payload + '.part'):
             with contextlib.suppress(OSError):
                 os.remove(path)
-        return record if record is not None else self._killed(row, child.returncode, t0)
+        return record if record is not None else self._killed(row, exitcode, t0)
 
     def _killed(self, row, exitcode, t0):
         """Record of an image whose child process died, after the removal of its partial outputs."""
@@ -1279,7 +1358,8 @@ class Batch:
         :param verbose: print a line per image (status, name, duration), in the order they end
         :param workers: images processed at the same time, each in its own process (``isolate``); a full
                         Sentinel-2 tile at 20 m takes about 30 GB with GRS 2.2 and 10 GB with GRS 3.x: check
-                        the profiles before raising it
+                        the profiles before raising it. With ``images_per_process`` > 1, the processes are kept
+                        from one image to the next (see :class:`Batch`)
         :return: summary table, one row per image (index: date), in the order of the plan
         """
         rows = list(plan.iterrows())
@@ -1293,7 +1373,9 @@ class Batch:
                 print(f"[{done}/{len(rows)}] {record['status']:10s} {rows[i][1]['name']} "
                       f"({record['duration_s']:.0f} s)", flush=True)
 
-        if not self.isolate or workers <= 1:
+        if self.isolate and self.images_per_process > 1:
+            self._run_workers(rows, max(1, workers), report)
+        elif not self.isolate or workers <= 1:
             for i, (_, row) in enumerate(rows):
                 report(i, self.process(row))
         else:
@@ -1319,6 +1401,52 @@ class Batch:
                     report(i, self._collect(rows[i][1], child, payload, t0))
         columns = ['date', 'tile', 'name', 'status', 'l2a', 'l2b', 'error', 'duration_s']
         return pd.DataFrame(records, columns=columns).set_index('date')
+
+    def _run_workers(self, rows, workers, report):
+        """
+        Images of :meth:`run` in `workers` long-lived child processes (:func:`_worker_main`), one image at a time
+        each: a process is replaced once it has processed ``images_per_process`` images, or when it dies (the image
+        it had then fails, see :meth:`_killed`, and the next images go to a new process).
+        """
+        todo, idle, busy = iter(range(len(rows))), [], []
+        try:
+            while True:
+                while len(busy) < workers:
+                    i = next(todo, None)
+                    if i is None:
+                        break
+                    record = self._precheck(rows[i][1])
+                    if record is not None:
+                        report(i, record)
+                        continue
+                    payload = self._payload(rows[i][1])
+                    while idle and idle[-1].process.poll() is not None:     # died between two images
+                        idle.pop().retire()
+                    worker = idle.pop() if idle else _Worker(self.images_per_process)
+                    if not worker.send(i, payload):       # died before reading it: a new process
+                        worker.retire()
+                        worker = _Worker(self.images_per_process)
+                        worker.send(i, payload)
+                    busy.append(worker)
+                if not busy:
+                    break
+                ended = [worker for worker in busy if worker.ended()]
+                if not ended:
+                    time.sleep(0.2)
+                for worker in ended:
+                    busy.remove(worker)
+                    i, payload, t0 = worker.job
+                    if not os.path.exists(payload + '.out'):      # died: its exit code
+                        worker.process.wait()
+                    report(i, self._read_record(rows[i][1], payload, t0, worker.process.returncode))
+                    worker.job = None
+                    if worker.process.poll() is None and worker.sent < worker.images:
+                        idle.append(worker)
+                    else:
+                        worker.retire(timeout=60)
+        finally:
+            for worker in idle + busy:
+                worker.retire(timeout=0 if worker in busy else 60)
 
     def save_summary(self, summary, prefix='batch'):
         """Write a summary to ``<l2b_dir or l2a_dir>/<prefix>_<time>.csv`` (local or URL); return the path."""
@@ -1397,5 +1525,8 @@ class Batch:
         return commands
 
 
-if __name__ == '__main__':          # child process of one image of a batch (Batch.process, isolate=True)
-    _child_main(sys.argv[1])
+if __name__ == '__main__':          # child process of a batch (Batch.process or Batch.run, isolate=True)
+    if sys.argv[1] == '--worker':
+        _worker_main(int(sys.argv[2]))
+    else:
+        _child_main(sys.argv[1])

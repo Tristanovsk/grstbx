@@ -519,3 +519,42 @@ def test_for_child_main_subclass(tmp_path):
     assert type(pickle.loads(pickle.dumps(clone))) is batch.Batch
     plain = batch.Batch(str(tmp_path / 'L2A'))
     assert plain._for_child() is plain
+
+
+def test_run_long_lived_workers(tmp_path, level1, monkeypatch):
+    """images_per_process: images processed one after the other by each child process, which is replaced after that
+    many images or when it dies (the image it had fails, the next ones go to a new process); a package in the
+    working folder does not shadow the one on the import path of the batch (children run with python -P)."""
+    pkg = tmp_path / 'fake_pkgs' / 'grs'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text(FAKE_GRS)
+    monkeypatch.syspath_prepend(str(tmp_path / 'fake_pkgs'))
+    monkeypatch.setenv('FAKE_PIDS', str(tmp_path / 'pids.txt'))
+    shadow = tmp_path / 'checkout' / 'grs'               # e.g. a checkout of GRS as working folder
+    shadow.mkdir(parents=True)
+    (shadow / '__init__.py').write_text("raise ImportError('grs of the working folder')")
+    monkeypatch.chdir(tmp_path / 'checkout')
+    for day in ('03', '04', '05'):                       # 4 clear images, 1 killed (S2B), 1 cloudy
+        make_level1(level1, '31TEJ', f'2025-08-{day}', L1C.replace('20250801T104041', f'202508{day}T104041'), 10.)
+    images = batch.list_images(level1, ['31TEJ'])
+    run = batch.Batch(str(tmp_path / 'L2A'), cams_file_template=str(tmp_path / 'cams' / 'cams_{date:%Y-%m}.nc'),
+                      max_cloud_cover=0.6, version='3.1.0', memory_interval=0.05, images_per_process=2)
+    plan = run.plan_level1(images)
+    summary = run.run(plan, verbose=False, workers=2)
+    killed = plan['name'].str.startswith('S2B').values
+    expected = ['cloudy' if c else 'L2A failed' if k else 'done' for k, c in zip(killed, plan['cloudy'])]
+    assert summary['status'].tolist() == expected and summary['name'].tolist() == plan['name'].tolist()
+    assert 'signal 9' in summary.loc[killed, 'error'].iloc[0]
+    assert not os.path.exists(os.path.dirname(plan.loc[killed, 'l2a'].iloc[0]))      # partial output removed
+    done = plan[~killed & ~plan['cloudy'].values]
+    assert all(batch.l2a_complete(p) for p in done['l2a'])
+    assert all(batch.read_profile(p)['status'] == 'done' for p in done['profile'])
+    pids = pd.Series([int(p) for p in (tmp_path / 'pids.txt').read_text().split()]).value_counts()
+    assert os.getpid() not in pids.index and pids.sum() == len(done) + 1
+    assert pids.max() == 2 and len(pids) < len(done) + 1                             # processes reused, 2 images at most
+
+    # nothing left to do: no process started
+    (tmp_path / 'pids.txt').unlink()
+    rerun = run.run(run.plan_level1(images), verbose=False, workers=2)
+    assert rerun.loc[~killed, 'status'].tolist() == ['cloudy' if c else 'skipped' for c in plan['cloudy'][~killed]]
+    assert (tmp_path / 'pids.txt').read_text().split().__len__() == 1               # the failed image only, again

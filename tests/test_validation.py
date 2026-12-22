@@ -411,3 +411,32 @@ def test_process_subsets_batched(tmp_path, monkeypatch):
     # nothing left to run
     again = val.process_subsets(pd.DataFrame(rows), version='3.1.1', root=tmp_path, cams_dir=cams, verbose=False)
     assert again.state.tolist() == ['done', 'done', 'failed', 'done', 'failed']
+
+
+@pytest.mark.parametrize('per_process', [1, 2])
+@pytest.mark.parametrize('other_python', [False, True])
+def test_process_subsets_working_folder_does_not_shadow(tmp_path, monkeypatch, per_process, other_python):
+    """A grs in the working folder of the processes does not shadow the one on PYTHONPATH (PYTHONSAFEPATH)."""
+    pkg = tmp_path / 'fake_pkgs' / 'grs'
+    pkg.mkdir(parents=True)
+    (pkg / '__init__.py').write_text(FAKE_GRS)
+    monkeypatch.setenv('PYTHONPATH', os.pathsep.join([str(tmp_path / 'fake_pkgs')] + sys.path))
+    monkeypatch.setenv('FAKE_PIDS', str(tmp_path / 'pids.txt'))
+    checkout = tmp_path / 'checkout' / 'grs'
+    checkout.mkdir(parents=True)
+    (checkout / '__init__.py').write_text("raise ImportError('grs of the working folder imported')\n")
+    monkeypatch.chdir(tmp_path / 'checkout')
+    python = None
+    if other_python:                                   # another interpreter: its own PYTHONPATH, no path passed
+        python = tmp_path / 'python'
+        python.symlink_to(sys.executable)
+    cams = tmp_path / 'cams'
+    cams.mkdir()
+    (cams / 'cams_forecast_2024-07.nc').write_text('')
+    rows = [{'subset': str(tmp_path / 'sentinel-2' / 'l1c' / 'SITE' / '2024' / '07' / f'0{k}' /
+                           f'S2A_MSIL1C_2024070{k}T100000_N0510_R022_T32TQR_2024070{k}T120000_{t}_SITE.nc'),
+             'time': pd.Timestamp(f'2024-07-0{k}T10:00')} for k, t in ((1, 'A'), (2, 'B'))]
+    runs = val.process_subsets(pd.DataFrame(rows), version='3.1.1', root=tmp_path, cams_dir=cams, workers=1,
+                               images_per_process=per_process, python=python and str(python), verbose=False)
+    errors = [Path(l2a[:-3] + '.err').read_text() for l2a in runs.l2a if Path(l2a[:-3] + '.err').exists()]
+    assert runs.state.tolist() == ['done', 'done'], errors

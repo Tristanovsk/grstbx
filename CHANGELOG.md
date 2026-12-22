@@ -36,6 +36,9 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 - Child processes of `Batch` run with `python -P`, with the import path of the batch in the same order: the working
   folder is no longer put first on their import path by `python -m`, where a checkout (e.g. of grstbx or GRS)
   shadowed the packages pinned on `PYTHONPATH`.
+- Processes of `validation.process_subsets` run with `PYTHONSAFEPATH=1` (as `python -P`, Python >= 3.11, ignored
+  before), for the same reason; with the interpreter of the caller, `PYTHONPATH` is followed by its import path, in
+  the same order; with another interpreter (`python=`), `PYTHONPATH` is left as it is.
 - `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
 - `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
 

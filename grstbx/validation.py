@@ -204,6 +204,23 @@ def run_grs(subset, cams, out, options=None):
         raise
 
 
+def _subsets_env(python):
+    """
+    Environment of the processes of :func:`process_subsets`: ``PYTHONSAFEPATH=1``, so that ``python -m`` does not put
+    their working folder first on their import path (Python >= 3.11; ignored before). With the interpreter of this
+    process, ``PYTHONPATH`` is followed by the import path of this process, in the same order (the empty entry of an
+    interactive session or notebook, its working folder, given as that folder): a package this process imports
+    from its working folder is found by the processes too. With another interpreter, ``PYTHONPATH`` is left as it
+    is (this import path holds the packages of this environment).
+    """
+    env = dict(os.environ, PYTHONSAFEPATH='1')
+    if os.path.abspath(python) == os.path.abspath(sys.executable):
+        path = [p for p in env.get('PYTHONPATH', '').split(os.pathsep) if p]
+        path += [p if p else os.getcwd() for p in sys.path]
+        env['PYTHONPATH'] = os.pathsep.join(dict.fromkeys(path))
+    return env
+
+
 def process_subsets(items, version=None, root=DATA_ROOT, cams_dir=CAMS_DIR, workers=2, options=None,
                     retry_failed=False, python=None, verbose=True, images_per_process=20):
     """
@@ -220,7 +237,10 @@ def process_subsets(items, version=None, root=DATA_ROOT, cams_dir=CAMS_DIR, work
     :param options: options of ``grs.Process.execute`` (dict), e.g. ``{'glint_aot': True}``
     :param retry_failed: run again the images that failed (``.err`` file)
     :param python: Python interpreter of the processes (default: this one); the environment (``PYTHONPATH``)
-                   is passed on
+                   is passed on. The processes get ``PYTHONSAFEPATH=1`` (as ``python -P``), so that their working
+                   folder is not put first on their import path: a checkout there would shadow the packages pinned
+                   on ``PYTHONPATH``. With this interpreter, they also get the import path of this process, in the
+                   same order (as :class:`grstbx.batch.Batch`)
     :param images_per_process: images processed by each process (1: one process per image)
     :return: table: subset, l2a, cams, state (``done``, ``no_water``, ``failed``, ``no_cams``), seconds
     """
@@ -228,6 +248,7 @@ def process_subsets(items, version=None, root=DATA_ROOT, cams_dir=CAMS_DIR, work
         import grs
         version = grs.__version__
     python = python or sys.executable
+    env = _subsets_env(python)
     rows = []
     for row in items.itertuples():
         out = l2a_path(row.subset, version, root)
@@ -249,7 +270,7 @@ def process_subsets(items, version=None, root=DATA_ROOT, cams_dir=CAMS_DIR, work
         t0 = time.time()
         cmd = [python, '-m', 'grstbx.validation', 'grs-one', row.subset, row.cams, row.l2a,
                '--options', json.dumps(options or {})]
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, env=env)
         state = l2a_state(row.l2a)
         if result.returncode and state == 'to_run':          # killed (e.g. memory): keep the trace
             Path(row.l2a).parent.mkdir(parents=True, exist_ok=True)
@@ -268,7 +289,8 @@ def process_subsets(items, version=None, root=DATA_ROOT, cams_dir=CAMS_DIR, work
             json.dump(jobs, f)
         try:
             result = subprocess.run([python, '-m', 'grstbx.validation', 'grs-batch', jobs_file,
-                                     '--options', json.dumps(options or {})], capture_output=True, text=True)
+                                     '--options', json.dumps(options or {})], capture_output=True, text=True,
+                                    env=env)
         finally:
             os.remove(jobs_file)
         reported = {}

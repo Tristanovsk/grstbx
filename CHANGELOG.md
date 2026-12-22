@@ -28,6 +28,14 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Changed
 
+- `Batch(images_per_process=...)`: long-lived child processes in `Batch.run` (with `isolate`), each processing up to
+  `images_per_process` images one after the other before a new one takes its place (default 1: one process per
+  image, as before). GRS, GRSl2bgen and torch are imported once per process and the OmniCloudMask models kept from
+  one image to the next, instead of once per image (about 100 s per image with GRS 3.1). Each process still has one
+  image at a time: a crash fails that image only, the next ones go to a new process.
+- Child processes of `Batch` run with `python -P`, with the import path of the batch in the same order: the working
+  folder is no longer put first on their import path by `python -m`, where a checkout (e.g. of grstbx or GRS)
+  shadowed the packages pinned on `PYTHONPATH`.
 - `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
 - `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
 

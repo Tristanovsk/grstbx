@@ -50,6 +50,13 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
   an edge of the tile, processed after the complete one: for 28PEV on 2026-11-24, the search returned the partial
   copy (T130643, 0.16 deg² of footprint), which misses Lake Waima, instead of the full one (T115222, 0.98 deg²).
   The footprints are compared within `area` when the search is by area.
+- `grstbx.app.select_products` (viewers, `open_products`): of the processed products of one acquisition, tile
+  and level, the one kept by default is now the complete copy, then the latest processing, instead of the latest
+  processing alone, which was again the partial copy of 28PEV on 2026-11-24. The products of a partial copy
+  have the grid of the whole tile and no no-data flag: the coverage (`product_coverage`) is the share of the tile
+  where the viewing angles of the L2A product are defined (0.98 against 0.16), read on a coarse level of the Zarr
+  pyramid, and for an L2B product that of its L2A product (`derived_from` link of its STAC Item). It is read
+  only when an acquisition has several products.
 
 ### Documentation
 

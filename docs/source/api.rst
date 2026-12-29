@@ -351,6 +351,7 @@ Dashboard of the ``grstbx-viewer`` command (see the :doc:`tutorials/dashboard` t
    grstbx.app.open_products
    grstbx.app.find_products
    grstbx.app.select_products
+   grstbx.app.product_coverage
    grstbx.app.catalogue
    grstbx.app.product_info
    grstbx.app.item_info

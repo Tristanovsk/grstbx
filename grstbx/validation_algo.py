@@ -10,6 +10,7 @@ matchups of :mod:`grstbx.validation_l2b` to separate the two.
 ::
 
     grstbx-validation-algo --datasets telquel -o l2b_algo_telquel.csv
+    grstbx-validation-algo --datasets telquel --owt_distance mahalanobis -o l2b_algo_telquel_maha.csv
 
 or in Python::
 
@@ -18,6 +19,11 @@ or in Python::
     table = va.matchup_table(['telquel'])              # one row per observation with Rrs
     long = va.long_table(table[va.quality(table)])
     va.metrics_table(long)
+
+``owt_distance`` chooses the spectral distance of the OWT classifications of GRSl2bgen, as the option of the same
+name of ``GRSl2bgen.process.Process``: ``'default'`` (spectral angle, Euclidean distance for Cordeiro2022SPM),
+``'angle_magnitude'`` or ``'mahalanobis'`` (GRSl2bgen with these options, ``GRSl2bgen.owt.ANGLE_MAGNITUDE`` and
+``MAHALANOBIS``). The blended Chl-a and SPM follow the classes and distances of this choice.
 """
 
 import argparse
@@ -45,6 +51,8 @@ INSITU_COLUMNS = ['obs_id', 'source_id', 'subsource', 'time', 'lat', 'lon', 'wat
 #: rrs_method -> protocol of the variables src_time_rrs_<protocol> (SCHEMA of the validation database)
 RRS_PROTOCOLS = {'skylight_blocked': 'swr', 'above_water': 'awr'}
 #: default quality criteria: Rrs flag of the source (0 good), all the bands to 865 nm
+#: spectral distances of the OWT classifications (``owt_distance`` of GRSl2bgen; 'default': its own default)
+OWT_DISTANCES = ('default', 'angle_magnitude', 'mahalanobis')
 QC = {'qc_rrs': (0,), 'max_negative': 0}
 
 
@@ -117,7 +125,23 @@ def _raster(rrs_bands, sza=None):
     return ds
 
 
-def l2b_from_rrs(rrs_bands, sza=None):
+def _owt_process(raster, owt_distance='default'):
+    """``GRSl2bgen.owt.OWT_process`` of the raster with the spectral distance `owt_distance` (see `OWT_DISTANCES`)."""
+    from GRSl2bgen.owt import OWT_process
+
+    if owt_distance in (None, 'default'):
+        return OWT_process(raster, chunk=None)
+    if owt_distance not in OWT_DISTANCES:
+        raise ValueError(f'unknown owt_distance {owt_distance!r}: one of {OWT_DISTANCES}')
+    try:
+        return OWT_process(raster, owt_distance=owt_distance, chunk=None)
+    except (TypeError, ValueError) as e:
+        import GRSl2bgen
+        raise RuntimeError(f'GRSl2bgen {getattr(GRSl2bgen, "__version__", "")} ({GRSl2bgen.__file__}) has no '
+                           f'owt_distance={owt_distance!r}: {e}') from e
+
+
+def l2b_from_rrs(rrs_bands, sza=None, owt_distance='default'):
     """
     GRSl2bgen products of band Rrs, computed as on the L2A images (same modules and order as
     ``GRSl2bgen.process.Process.execute``, without the QC of the SWIR bands, which in situ Rrs do not cover).
@@ -125,17 +149,18 @@ def l2b_from_rrs(rrs_bands, sza=None):
     :param rrs_bands: DataArray (obs, wl) at the nominal wavelengths of the GRS L2A products
     :param sza: sun zenith angle of each observation (degrees), needed by the QAA products of transparency
                 (Secchi depth Zsd_Lee15, Kd490_Lee13, Zeu_Lee05)
+    :param owt_distance: spectral distance of the OWT classifications, one of `OWT_DISTANCES` (default: that of
+                         GRSl2bgen)
     :return: DataFrame, one row per observation: every scalar product, and for each OWT classification the class
              of smallest distance ``owt_<name>`` and its distance ``owt_dist_<name>``
     """
     from GRSl2bgen.cdom import Cdom
     from GRSl2bgen.chlorophyll_a import Chl
-    from GRSl2bgen.owt import OWT_process
     from GRSl2bgen.suspended_particulate_matter import Spm
     from GRSl2bgen.transparency import Transparency
 
     raster = _raster(rrs_bands, sza)
-    owt = OWT_process(raster, chunk=None)
+    owt = _owt_process(raster, owt_distance)
     owt.execute()
     spm = Spm(raster, xowt_prod=owt.xowt_Cordeiro2022SPM)
     spm.process()
@@ -173,11 +198,14 @@ def grsl2bgen_version():
     return getattr(GRSl2bgen, '__version__', ''), commit
 
 
-def matchup_table(datasets, db=INSITU_DB, sensor='S2A'):
+def matchup_table(datasets, db=INSITU_DB, sensor='S2A', owt_distance='default'):
     """
     One row per observation with an Rrs spectrum: in situ values, Rrs of the MSI bands (``Rrs_<wl>``), number of
-    negative band values in 400-865 nm (``n_negative``), GRSl2bgen products of these Rrs.
+    negative band values in 400-865 nm (``n_negative``), GRSl2bgen products of these Rrs, with the OWT spectral
+    distance `owt_distance` (one of `OWT_DISTANCES`, recorded in ``table.attrs``).
     """
+    if owt_distance not in OWT_DISTANCES:
+        raise ValueError(f'unknown owt_distance {owt_distance!r}: one of {OWT_DISTANCES}')
     from .validation import convolve_srf
 
     response = srf(sensor, db)
@@ -192,11 +220,11 @@ def matchup_table(datasets, db=INSITU_DB, sensor='S2A'):
             insitu[f'Rrs_{w}'] = bands.sel(wl=w).values
         # sun at the time of the radiometry (UTC); unknown for a date without time (no QAA transparency then)
         insitu['sza'] = np.where(insitu.time_rrs_known, sun_zenith(insitu.time_rrs, insitu.lat, insitu.lon), np.nan)
-        l2b = l2b_from_rrs(bands, insitu.sza.values)
+        l2b = l2b_from_rrs(bands, insitu.sza.values, owt_distance=owt_distance)
         tables.append(pd.concat([insitu, l2b], axis=1))
     table = pd.concat(tables, ignore_index=True)
     version, commit = grsl2bgen_version()
-    table.attrs = {'GRSl2bgen': version, 'GRSl2bgen_commit': commit, 'sensor': sensor}
+    table.attrs = {'GRSl2bgen': version, 'GRSl2bgen_commit': commit, 'sensor': sensor, 'owt_distance': owt_distance}
     return table
 
 
@@ -228,16 +256,18 @@ def main(argv=None):
     ap.add_argument('--datasets', nargs='+', default=['telquel'])
     ap.add_argument('--db', default=INSITU_DB)
     ap.add_argument('--sensor', default='S2A', help='SRF of the validation database (S2A or S2B)')
+    ap.add_argument('--owt_distance', choices=OWT_DISTANCES, default='default',
+                    help='spectral distance of the OWT classifications of GRSl2bgen (default: its own)')
     ap.add_argument('-o', '--output', required=True, help='.csv or .parquet')
     a = ap.parse_args(argv)
-    table = matchup_table(a.datasets, db=a.db, sensor=a.sensor)
+    table = matchup_table(a.datasets, db=a.db, sensor=a.sensor, owt_distance=a.owt_distance)
     out = Path(a.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out, index=False) if out.suffix == '.parquet' else table.to_csv(out, index=False)
     ok = quality(table)
     print(f'{len(table)} observations with Rrs ({table.groupby("dataset").size().to_dict()}), {int(ok.sum())} '
-          f'meeting the default criteria; GRSl2bgen {table.attrs["GRSl2bgen"]} ({table.attrs["GRSl2bgen_commit"]}) '
-          f'-> {out}')
+          f'meeting the default criteria; GRSl2bgen {table.attrs["GRSl2bgen"]} ({table.attrs["GRSl2bgen_commit"]}), '
+          f'OWT distance {a.owt_distance} -> {out}')
     m = metrics_table(_positive(long_table(table[ok])))
     if len(m):
         print(m[['N', 'eps', 'beta']].round(1).rename(columns={'eps': 'MdSA', 'beta': 'SSPB'}).to_string())

@@ -98,3 +98,27 @@ def test_download(catalogue, tmp_path):
     from grstbx.batch import list_images
 
     assert list(list_images(str(tmp_path), ['31TFJ']).name) == [NAMES[0]]
+
+
+def square(lon, lat, size):
+    return {'type': 'Polygon', 'coordinates': [[[lon, lat], [lon + size, lat], [lon + size, lat + size],
+                                                [lon, lat + size], [lon, lat]]]}
+
+
+def test_keep_one_copy_prefers_the_complete_copy(monkeypatch):
+    # 28PEV, 24 November 2026: the copy processed last covers only an edge of the tile
+    full = product('S2C_MSIL1C_20261124T112411_N0513_R037_T28PEV_20261124T115222.SAFE', 0.2)
+    partial = product('S2C_MSIL1C_20261124T112411_N0513_R037_T28PEV_20261124T130643.SAFE', 0.0)
+    full['GeoFootprint'], partial['GeoFootprint'] = square(-14.5, 12.6, 1.0), square(-14.5, 12.6, 0.4)
+    # a reprocessing with a new baseline and the same footprint wins over the first processing
+    old = product('S2B_MSIL1C_20240707T102559_N0500_R108_T31TFJ_20240707T100000.SAFE', 6.0)
+    new = product('S2B_MSIL1C_20240707T102559_N0510_R108_T31TFJ_20240707T123051.SAFE', 6.0)
+    old['GeoFootprint'], new['GeoFootprint'] = square(3.0, 43.0, 1.0), square(3.0, 43.0, 0.998)
+    monkeypatch.setattr(download, '_read_json', lambda url, timeout=120: {'value': [full, partial, old, new]})
+
+    images = download.search('28PEV', '2024-07-01', '2026-11-30')
+    assert sorted(images.name) == sorted([full['Name'], new['Name']])
+    assert len(download.search('28PEV', '2024-07-01', '2026-11-30', last_processing=False)) == 4
+    # within an area that both copies cover, the latest processing is kept
+    images = download.search('28PEV', '2026-11-24', '2026-11-24', area=(-14.45, 12.65, -14.2, 12.9))
+    assert partial['Name'] in list(images.name) and full['Name'] not in list(images.name)

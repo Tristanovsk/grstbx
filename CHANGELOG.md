@@ -42,6 +42,15 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 - `validation.extract_l2a`: products read in processes, only the window of the station read (same statistics).
 - `download.cdse_storage_options`: adaptive retries of the requests (429 Too Many Requests of CDSE).
 
+### Fixed
+
+- `grstbx.download.search`: of the products of one acquisition and tile, the one kept by default
+  (`last_processing=True`) is now the complete copy, then the latest baseline, then the latest processing
+  (`keep_one_copy`), instead of the latest processing alone. Some acquisitions have a partial copy, covering only
+  an edge of the tile, processed after the complete one: for 28PEV on 2026-11-24, the search returned the partial
+  copy (T130643, 0.16 deg² of footprint), which misses Lake Waima, instead of the full one (T115222, 0.98 deg²).
+  The footprints are compared within `area` when the search is by area.
+
 ### Documentation
 
 - Notebook of the validation of the L2B products of the tile 30TWT with REPHY and MOLIT

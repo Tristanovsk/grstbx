@@ -95,6 +95,50 @@ def _row(product):
             'footprint': product.get('GeoFootprint')}
 
 
+#: copies of an acquisition whose footprint is at least this share of the largest one are complete
+FULL_COVERAGE = 0.99
+
+
+def _coverage(footprint, area=None):
+    """Area (square degrees) of a footprint of the catalogue (GeoJSON), within ``area`` when given; NaN if
+    there is no footprint."""
+    if not footprint:
+        return np.nan
+    from shapely.geometry import box, shape
+
+    geometry = shape(footprint)
+    if area is not None:
+        geometry = geometry.intersection(box(*area) if isinstance(area, (list, tuple)) else area)
+    return geometry.area
+
+
+def keep_one_copy(images, area=None):
+    """
+    One product per acquisition and tile (same satellite, acquisition time and tile) of a table of
+    :func:`search`.
+
+    An acquisition can have several products: the reprocessings of the archive (new baseline), and the copies
+    of a datatake split in two, one of which covers only part of the tile (e.g. 28PEV on 24 November 2026: a
+    copy processed at 11:52 covers the tile, a copy processed at 13:06 an edge of it). The complete copies are
+    those whose footprint (within ``area`` when given) is at least ``FULL_COVERAGE`` of the largest one; among
+    them, the latest baseline is kept, then the latest processing. Without footprints, the latest baseline and
+    processing.
+
+    :param images: table of :func:`search`
+    :param area: area of the search (shapely geometry or (lon_min, lat_min, lon_max, lat_max)), None: whole
+                 footprints
+    :return: pandas.DataFrame, one row per acquisition and tile
+    """
+    key = ['satellite', 'time', 'tile']
+    coverage = pd.Series([_coverage(f, area) for f in images.footprint], index=images.index, dtype=float)
+    largest = coverage.groupby([images[k] for k in key]).transform('max')
+    complete = coverage.isna() | largest.isna() | (coverage >= FULL_COVERAGE * largest)
+    return (images.assign(_complete=complete)
+            .sort_values(['_complete', 'baseline', 'processing_time'], kind='stable', na_position='first')
+            .drop_duplicates(key, keep='last')
+            .drop(columns='_complete'))
+
+
 def search(tiles=None, start=None, end=None, area=None, max_cloud_cover=None, level='L1C', last_processing=True,
            top=1000):
     """
@@ -107,8 +151,11 @@ def search(tiles=None, start=None, end=None, area=None, max_cloud_cover=None, le
                  footprint intersects it
     :param max_cloud_cover: maximum cloud cover of the image (%)
     :param level: ``'L1C'`` or ``'L2A'`` (or a product type of the catalogue, e.g. ``'S2MSI1C'``)
-    :param last_processing: keep the last processing of each image (the reprocessings of the archive, e.g.
-                            baseline 05.00, give several products for the same acquisition and tile)
+    :param last_processing: keep one product of each acquisition and tile (the reprocessings of the archive,
+                            e.g. baseline 05.00, give several products for the same acquisition and tile, and
+                            some acquisitions have a partial copy that covers only part of the tile): the one
+                            with the largest footprint (within ``area`` when given), then the latest baseline,
+                            then the latest processing (see :func:`keep_one_copy`). False: all the products
     :param top: number of products per request (the following pages are read too)
     :return: pandas.DataFrame, one row per image, sorted by acquisition time: name, tile, time, satellite,
              baseline, processing_time, cloud_cover (%), size (bytes), online, s3_path, id, footprint
@@ -129,8 +176,7 @@ def search(tiles=None, start=None, end=None, area=None, max_cloud_cover=None, le
             url = page.get('@odata.nextLink')
     images = pd.DataFrame(rows, columns=COLUMNS)
     if last_processing and len(images):
-        images = (images.sort_values('processing_time', kind='stable')
-                  .drop_duplicates(['satellite', 'time', 'tile'], keep='last'))
+        images = keep_one_copy(images, area)
     return images.drop_duplicates('name').sort_values(['time', 'tile'], kind='stable').reset_index(drop=True)
 
 

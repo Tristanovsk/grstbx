@@ -82,6 +82,7 @@ keys of a CDSE account.
    :nosignatures:
 
    grstbx.download.search
+   grstbx.download.keep_one_copy
    grstbx.download.download
    grstbx.download.on_disk
    grstbx.download.level1_dir

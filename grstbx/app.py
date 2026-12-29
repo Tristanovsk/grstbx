@@ -260,6 +260,54 @@ def find_products(directory, maxdepth=6):
             .sort_values('time', kind='stable').reset_index(drop=True))
 
 
+#: copies of an acquisition covering at least this share of the largest coverage are complete
+FULL_COVERAGE = 0.99
+#: layers defined wherever the L1C image has data (viewing angles of GRS), for :func:`product_coverage`
+COVERAGE_LAYERS = ('raa', 'vza')
+
+
+def _derived_from(item_path):
+    """Product a STAC Item file is derived from (``derived_from`` link, e.g. the L2A product of an L2B; a
+    relative href is taken from the folder of the Item), or None."""
+    item = _read_item(item_path)
+    href = next((link['href'] for link in (item or {}).get('links', []) if link.get('rel') == 'derived_from'), None)
+    if href and '://' not in href and not os.path.isabs(href):
+        href = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(item_path)), href))
+    return href
+
+
+def product_coverage(path, item=None, step=16):
+    """
+    Share of the tile covered by the data of a product: the pixels where its viewing angles (``raa`` or
+    ``vza`` of GRS L2A) are defined, on the level 3 of a Zarr pyramid (or the coarsest one below it), or
+    read every ``step`` pixels. A partial copy of an acquisition (an edge of the swath, processed apart) has
+    the grid of the whole tile, without its flagging the missing part as no data: e.g. 28PEV on 24 November 2026, 0.98 for the complete copy and 0.16 for the partial one.
+    An L2B product has no angles: the coverage of the L2A product of its STAC Item (``derived_from``) is used.
+
+    :param path: product (file or store, see :func:`product_info`)
+    :param item: its STAC Item (path), None: none
+    :return: float in [0, 1], NaN if it cannot be measured (no angle layer, product unreadable)
+    """
+    try:
+        path, ds = str(path), None
+        for level in (3, 2, 1) if is_zarr(path) else ():
+            try:
+                ds, step = _open_level(path, level=level), 1
+                break
+            except Exception:  # noqa: BLE001 (no such level)
+                continue
+        ds = _open_level(path) if ds is None else ds
+        layer = next((name for name in COVERAGE_LAYERS if name in ds), None)
+        if layer is not None:
+            values = ds[layer]
+            values = values.isel({d: 0 for d in values.dims if d not in ('x', 'y')})
+            return float(np.isfinite(values.isel(x=slice(None, None, step), y=slice(None, None, step)).values).mean())
+        source = _derived_from(item) if isinstance(item, str) else None
+        return product_coverage(source) if source and source != path else np.nan
+    except Exception:  # noqa: BLE001 (a product that cannot be read keeps the previous choice)
+        return np.nan
+
+
 def select_products(products, tile=None, start=None, end=None, last_processing=True, max_cloud_cover=None):
     """
     Selection of products listed by :func:`find_products`.
@@ -268,8 +316,11 @@ def select_products(products, tile=None, start=None, end=None, last_processing=T
     :param tile: tile to keep (e.g. ``'31TEJ'``), None: all
     :param start: first acquisition date (included), None: no limit
     :param end: last acquisition date (included), None: no limit
-    :param last_processing: keep only the last processing of each acquisition (same satellite, tile and
-                            acquisition time): latest processing time, release preferred to a ``dev`` version
+    :param last_processing: keep only one product of each acquisition (same satellite, tile, acquisition time
+                            and level): a complete copy (see :func:`product_coverage`; an acquisition can
+                            have a partial copy that covers only part of the tile), then the latest
+                            processing time, a release preferred to a ``dev`` version. The coverage is read
+                            from the products only when an acquisition has several of them
     :param max_cloud_cover: maximum cloud cover (%, ``eo:cloud_cover`` of the STAC Items); the products
                             without cloud cover (no STAC Item) are kept. None: no limit
     :return: pandas.DataFrame, sorted by acquisition time
@@ -285,11 +336,19 @@ def select_products(products, tile=None, start=None, end=None, last_processing=T
     if end is not None:
         selected = selected[selected.time < pd.Timestamp(end) + pd.Timedelta('1D')]
     if last_processing and len(selected):
+        key = ['satellite', 'tile', 'time', 'level']
         release = ~selected.version.str.contains('dev', case=False)
-        selected = (selected.assign(_release=release)
-                    .sort_values(['time', 'processing_time', '_release'], kind='stable')
-                    .drop_duplicates(['satellite', 'tile', 'time', 'level'], keep='last')
-                    .drop(columns='_release'))
+        several = selected.duplicated(key, keep=False).values
+        items = selected['item'] if 'item' in selected else pd.Series(None, index=selected.index)
+        coverage = pd.Series([product_coverage(path, item) if many else np.nan
+                              for path, item, many in zip(selected.path, items, several)],
+                             index=selected.index, dtype=float)
+        largest = coverage.groupby([selected[k] for k in key]).transform('max')
+        complete = coverage.isna() | largest.isna() | (coverage >= FULL_COVERAGE * largest)
+        selected = (selected.assign(_complete=complete, _release=release)
+                    .sort_values(['time', '_complete', 'processing_time', '_release'], kind='stable')
+                    .drop_duplicates(key, keep='last')
+                    .drop(columns=['_complete', '_release']))
     return selected.sort_values('time', kind='stable').reset_index(drop=True)
 
 

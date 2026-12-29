@@ -690,3 +690,37 @@ def test_dashboard_keeps_its_state_in_the_url(l2b_files):
     if len(app.main[0].objects) != 3:      # opened at load in a served page
         widget('Open').clicks += 1
     assert app.main[0].objects[0] is not viewer and query()['date'].startswith('2025-01-08')
+
+
+def test_select_products_keeps_the_complete_copy(tmp_path):
+    """28PEV, 24 November 2026: the copy processed last covers only an edge of the tile (viewing angles
+    defined on 0.16 of it) and has the grid of the whole tile, without no-data flag."""
+    import xarray as xr
+
+    from grstbx.app import product_coverage
+
+    stamp = 'S2C_{}_20261124T112411_N0513_R037_T28PEV_20261124T{}_V3.1.1'
+    covered = {'115222': 64, '130643': 10}             # columns of the tile with data, of 64
+    l2a, l2b = {}, {}
+    for processing, columns in covered.items():
+        raa = np.full((8, 64), np.nan, 'float32')
+        raa[:, :columns] = 100.
+        name = stamp.format('MSIL2AGRS', processing)
+        l2a[processing] = str(tmp_path / f'{name}.nc')
+        xr.Dataset({'raa': (('y', 'x'), raa), 'mask': (('y', 'x'), np.zeros((8, 64), 'uint8'))},
+                   coords={'y': np.arange(8.), 'x': np.arange(64.)}).to_netcdf(l2a[processing])
+        # the L2B product has no angles: the coverage is that of its L2A product (derived_from link)
+        name = stamp.format('MSIL2B', processing)
+        l2b[processing] = str(tmp_path / f'{name}.nc')
+        xr.Dataset({'mask': (('y', 'x'), np.zeros((8, 64), 'uint8'))},
+                   coords={'y': np.arange(8.), 'x': np.arange(64.)}).to_netcdf(l2b[processing])
+        _write_item(tmp_path / f'{name}.json', f'./{name}.nc', '2026-11-24T11:24:11Z', 0.2, tile='28PEV')
+        item = json.loads((tmp_path / f'{name}.json').read_text())
+        item['links'] = [{'rel': 'derived_from', 'href': f'./{os.path.basename(l2a[processing])}'}]
+        (tmp_path / f'{name}.json').write_text(json.dumps(item))
+    assert product_coverage(l2a['115222'], step=1) == 1. and product_coverage(l2a['130643'], step=1) == 10 / 64
+    products = find_products(tmp_path)
+    assert len(products) == 4
+    selected = select_products(products)
+    assert sorted(selected.name) == sorted(os.path.basename(p)[:-3] for p in (l2a['115222'], l2b['115222']))
+    assert len(select_products(products, last_processing=False)) == 4

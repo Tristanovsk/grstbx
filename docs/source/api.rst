@@ -82,6 +82,7 @@ keys of a CDSE account.
    :nosignatures:
 
    grstbx.download.search
+   grstbx.download.keep_one_copy
    grstbx.download.download
    grstbx.download.on_disk
    grstbx.download.level1_dir
@@ -350,6 +351,7 @@ Dashboard of the ``grstbx-viewer`` command (see the :doc:`tutorials/dashboard` t
    grstbx.app.open_products
    grstbx.app.find_products
    grstbx.app.select_products
+   grstbx.app.product_coverage
    grstbx.app.catalogue
    grstbx.app.product_info
    grstbx.app.item_info

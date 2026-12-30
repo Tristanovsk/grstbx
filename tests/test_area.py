@@ -183,3 +183,19 @@ def test_catalogue_bad_request_is_not_retried(monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         download._read_json('https://catalogue')
     assert len(calls) == 1
+
+
+def test_area_pixels_as_geometry_mask(tmp_path):
+    # the pixels of an area are those whose centre is inside it or on its edge (here 7 centres on the long
+    # edge), as rasterio.features.geometry_mask
+    from rasterio.features import geometry_mask
+    from rasterio.transform import from_origin
+    from shapely.geometry import Polygon
+
+    name = 'S2A_MSIL2B_20250103T103339_N0511_R108_T31TGJ_20250103T150000_V3.1.0'
+    path = l2b(tmp_path / f'{name}.nc', '2025-01-03T10:33:39')
+    triangle = Polygon([(X0 + 15, Y0 - 5), (X0 + 390, Y0 - 130), (X0 + 60, Y0 - 395)])
+    expected = geometry_mask([triangle], out_shape=(SIZE, SIZE), transform=from_origin(X0, Y0, 20, 20),
+                             invert=True).sum()
+    rows = area.product_area_statistics(path, area.read_areas(gpd.GeoSeries([triangle], crs='EPSG:32631')))
+    assert 0 < rows[0]['pixels'] == expected

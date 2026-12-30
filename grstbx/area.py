@@ -144,7 +144,7 @@ def product_area_statistics(path, areas, params=None, statistics=STATISTICS, clo
     :param row: row of the product table (CRS, time, name...), optional
     :return: list of dicts, one per area that intersects the product
     """
-    from rasterio.features import geometry_mask
+    import shapely
 
     from .app import _image_time, _open_level
 
@@ -172,8 +172,10 @@ def product_area_statistics(path, areas, params=None, statistics=STATISTICS, clo
         sub = ds[['mask']].sel(**window)
         if sub.sizes['x'] == 0 or sub.sizes['y'] == 0:     # area outside the product
             continue
-        inside = geometry_mask([geometry], out_shape=(sub.sizes['y'], sub.sizes['x']),
-                               transform=sub.rio.transform(), invert=True)
+        # pixels whose centre is inside the area or on its edge, as rasterio.features.geometry_mask (which prints a
+        # NotGeoreferencedWarning in threads with rasterio 1.3, and whose silencing would not be thread-safe)
+        shapely.prepare(geometry)
+        inside = shapely.intersects_xy(geometry, *np.meshgrid(sub.x.values, sub.y.values))
         n = int(inside.sum())
         if n == 0:
             continue

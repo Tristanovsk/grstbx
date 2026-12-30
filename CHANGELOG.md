@@ -19,6 +19,9 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
   bands, processed by the GRSl2bgen chain as a one-line image (OWT, SPM, Chl-a, CDOM, transparency with the sun
   zenith angle at the time of the radiometry) and paired with the in situ values of the same event; quality
   criteria, long table and statistics as in `validation_l2b` (adds Kd490).
+  Option `owt_distance` (`--owt_distance default|angle_magnitude|mahalanobis`): spectral distance of the OWT
+  classifications of GRSl2bgen (versions with the option `owt_distance` of `Process`), recorded in the attributes
+  of the table; the blended Chl-a and SPM follow it.
 - `grstbx.validation_l2b` and the command `grstbx-validation-l2b`: validation of the GRSl2bgen L2B
   water-quality products on whole tiles with the in situ samples of the validation database (REPHY, MOLIT, SRN,
   ARCHYD...; REPHY local times converted to UTC, surface samples): for each image and station with a sample

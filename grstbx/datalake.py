@@ -148,12 +148,14 @@ class SelectFiles():
         Filter ``self.file_list`` by date range and cloud coverage (in place).
 
         :param date_startend: (start, end) dates, inclusive
-        :param cc_max: maximum cloud coverage (strict), no filtering if None
+        :param cc_max: maximum cloud coverage (%, inclusive, as :meth:`search_stac`); the files without cloud
+                       coverage are kept; no filtering if None
         :return: array of absolute paths of the selected files
         """
         startdate, enddate = date_startend
         self.file_list = self.file_list[startdate:enddate]
-        if cc_max:
-            self.file_list = self.file_list[self.file_list.cloud_coverage < cc_max]
+        if cc_max is not None:
+            cloud = pd.to_numeric(self.file_list.cloud_coverage, errors='coerce')
+            self.file_list = self.file_list[cloud.isna() | (cloud <= cc_max)]
         self.files = self.file_list.abspath.values
         return self.files

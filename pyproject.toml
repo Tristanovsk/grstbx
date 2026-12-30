@@ -69,6 +69,8 @@ grstbx-validation = "grstbx.validation:main"
 grstbx-validation-l2b = "grstbx.validation_l2b:main"
 # GRSl2bgen algorithms alone, on the in situ Rrs of the validation database convolved with the MSI bands
 grstbx-validation-algo = "grstbx.validation_algo:main"
+# statistics of the L2A / L2B products within areas (lakes...), date by date: no data, clouds, water, parameters
+grstbx-area-statistics = "grstbx.area:main"
 
 [project.optional-dependencies]
 # Jupyter environment to run the notebooks and the interactive viewers

@@ -319,7 +319,8 @@ def select_products(products, tile=None, start=None, end=None, last_processing=T
     :param last_processing: keep only one product of each acquisition (same satellite, tile, acquisition time
                             and level): a complete copy (see :func:`product_coverage`; an acquisition can
                             have a partial copy that covers only part of the tile), then the latest
-                            processing time, a release preferred to a ``dev`` version. The coverage is read
+                            processing time, then (same processing time) a release rather than a ``dev``
+                            version; a missing version counts as a release. The coverage is read
                             from the products only when an acquisition has several of them
     :param max_cloud_cover: maximum cloud cover (%, ``eo:cloud_cover`` of the STAC Items); the products
                             without cloud cover (no STAC Item) are kept. None: no limit
@@ -337,7 +338,7 @@ def select_products(products, tile=None, start=None, end=None, last_processing=T
         selected = selected[selected.time < pd.Timestamp(end) + pd.Timedelta('1D')]
     if last_processing and len(selected):
         key = ['satellite', 'tile', 'time', 'level']
-        release = ~selected.version.str.contains('dev', case=False)
+        release = ~selected.version.fillna('').astype(str).str.contains('dev', case=False)
         several = selected.duplicated(key, keep=False).values
         items = selected['item'] if 'item' in selected else pd.Series(None, index=selected.index)
         coverage = pd.Series([product_coverage(path, item) if many else np.nan

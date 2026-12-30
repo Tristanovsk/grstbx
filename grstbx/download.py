@@ -42,9 +42,46 @@ COLUMNS = ['name', 'tile', 'time', 'satellite', 'baseline', 'processing_time', '
            's3_path', 'id', 'footprint']
 
 
-def _read_json(url, timeout=120):
-    with urllib.request.urlopen(url, timeout=timeout) as response:
-        return json.load(response)
+#: attempts of the requests to the CDSE catalogue, and first wait between two of them (s, doubled each time)
+CATALOGUE_RETRIES = 5
+CATALOGUE_BACKOFF = 2.
+#: HTTP statuses of the catalogue retried: too many requests and server errors
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+
+
+def _retryable(error):
+    """True for the errors of a catalogue request worth retrying: rate limit, server error, network error or
+    timeout (not a bad request, 4xx)."""
+    import socket
+    import urllib.error
+
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in RETRY_STATUSES
+    return isinstance(error, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError))
+
+
+def _read_json(url, timeout=120, retries=None, backoff=None):
+    """JSON document of a catalogue URL, retried ``CATALOGUE_RETRIES`` times with an exponential backoff on a
+    rate limit (429), a server error (5xx), a network error or a timeout; the ``Retry-After`` header of the
+    server is followed when it is longer."""
+    import time
+
+    retries = CATALOGUE_RETRIES if retries is None else retries
+    wait = CATALOGUE_BACKOFF if backoff is None else backoff
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as response:
+                return json.load(response)
+        except Exception as error:  # noqa: BLE001 (filtered by _retryable)
+            if attempt == retries - 1 or not _retryable(error):
+                raise
+            after = getattr(error, 'headers', None) and error.headers.get('Retry-After')
+            try:
+                delay = max(wait, float(after)) if after else wait
+            except ValueError:
+                delay = wait
+            time.sleep(delay)
+            wait *= 2
 
 
 def _isotime(value):

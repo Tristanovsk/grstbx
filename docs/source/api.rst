@@ -281,6 +281,31 @@ Matchups of the GRSl2bgen L2B products of whole tiles with the samples of the in
    grstbx.validation_l2b.long_table
    grstbx.validation_l2b.metrics_table
 
+Statistics within areas
+-----------------------
+
+Date by date, for each area (lake, bay...): the shares of the area without data, under clouds and seen
+clear, the valid water (share and km²), and the statistics of the parameters (L2B) or Rrs (L2A) of that
+water, from the ``flags`` and ``mask`` of the products. The tile cloud cover says little about a small lake;
+``nodata == 0`` and ``cloud == 0`` select the dates that see the whole area. Command line:
+``grstbx-area-statistics``.
+
+.. code-block:: python
+
+   from grstbx import app, area
+
+   products = app.select_products(app.find_products('/data/satellite/Sentinel-2/L2B_zarr/28PEV'))
+   stats = area.area_statistics(products, 'waima.geojson', params=['Chla_OWTblend_Ta2025'])
+   full_view = stats[(stats.nodata == 0) & (stats.cloud == 0)]
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   grstbx.area.area_statistics
+   grstbx.area.product_area_statistics
+   grstbx.area.read_areas
+
 Masking
 -------
 

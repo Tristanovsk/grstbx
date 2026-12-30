@@ -8,6 +8,14 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Added
 
+- `grstbx.area.area_statistics` and the command `grstbx-area-statistics`: statistics of the L2A / L2B products
+  within areas (lakes, bays...), date by date, from the `flags` and `mask` of the products: shares of the area
+  without data (`nodata` flag, or no viewing angle in an L2A product, e.g. outside the swath of a partial copy),
+  under clouds and cloud shadows (OmniCloudMask flags) and seen clear, valid water (share and km²), and the
+  median, quartiles, mean and count of the parameters (L2B) or Rrs bands (L2A) over that water. The tile cloud
+  cover says little about a small lake: `nodata == 0` and `cloud == 0` select the dates that see the whole
+  area. Lake Waima box (279 km²), 28PEV, November-December 2026: 3.3-3.9 km² of valid water on the six clear
+  dates; on 2026-11-19 the box is 35 % cloudy for a tile cloud cover of 6.8 %, on 2026-11-16 44 % for 57 %.
 - `grstbx.quicklook`: quicklooks of sites at 10 m from Sentinel-2 Level-1C windows read in place (local `.SAFE`
   or CDSE `s3://eodata`), RGB (B04, B03, B02) and red-edge ReGB (B05, B03, B02) composites with a contrast
   separating water and land, true-colour images of the GRS Rrs, and catalogues of sites (grid of quicklooks,
@@ -44,6 +52,15 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Fixed
 
+- `select_products`: no `TypeError` when the `version` of the products is missing (None, e.g. a table built from
+  another source); a missing version counts as a release. The docstring now says that a release is preferred to
+  a `dev` version only for the same processing time, as the sort does.
+- `SelectFiles.list_file_path`: `cc_max=0` selects the images without cloud (it disabled the filter), the limit
+  is inclusive and the images without cloud coverage are kept, as in `search_stac` and `select_products` (it
+  was strict and dropped them).
+- `download.search`: the requests to the CDSE catalogue are retried (5 attempts, backoff from 2 s doubled each
+  time, `Retry-After` followed) on a rate limit (429), a server error (5xx), a network error or a timeout; a
+  failure lost the whole search.
 - `grstbx.download.search`: of the products of one acquisition and tile, the one kept by default
   (`last_processing=True`) is now the complete copy, then the latest baseline, then the latest processing
   (`keep_one_copy`), instead of the latest processing alone. Some acquisitions have a partial copy, covering only

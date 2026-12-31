@@ -115,3 +115,27 @@ def test_export_web_command(products, sites, tmp_path):
 
 def test_ids_are_unique():
     assert web._ids(['Lac Waïma', 'lac waima', 'Lac/Waima']) == ['lac-wa-ma', 'lac-waima', 'lac-waima-2']
+
+
+def test_to_lonlat_matches_rasterio():
+    # the pyproj nearest-neighbour reprojection of the maps agrees with rioxarray's (GDAL) one
+    import rioxarray  # noqa: F401
+    import xarray as xr
+
+    x = 700000. + 20. * np.arange(120)
+    y = 4900000. - 20. * np.arange(90)
+    data = np.add.outer(np.arange(90.), np.arange(120.))
+    data[30:50, 40:70] = np.nan
+    out, bounds = web._to_lonlat(data, x, y, 'EPSG:32631')
+    ref = xr.DataArray(data, coords={'y': y, 'x': x}, dims=('y', 'x')).rio.write_crs('EPSG:32631').rio.reproject(
+        'EPSG:4326', nodata=np.nan)
+    assert np.allclose(bounds, ref.rio.bounds(), atol=1e-4)
+    # same values at the same lon/lat, but for pixels on the edges of the NaN hole and of the image
+    (ny, nx), (west, south, east, north) = out.shape, bounds
+    lon = west + (np.arange(nx) + 0.5) * (east - west) / nx
+    lat = north - (np.arange(ny) + 0.5) * (north - south) / ny
+    lon, lat = np.meshgrid(lon, lat)
+    sampled = ref.sel(x=xr.DataArray(lon.ravel()), y=xr.DataArray(lat.ravel()), method='nearest').values.reshape(out.shape)
+    both = np.isfinite(out) & np.isfinite(sampled)
+    assert (np.isfinite(out) == np.isfinite(sampled)).mean() > 0.97
+    assert np.abs(out[both] - sampled[both]).max() <= 2

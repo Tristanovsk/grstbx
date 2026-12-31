@@ -142,6 +142,34 @@ def _map_range(stats, param, log):
     return (vmin, vmax) if vmax > vmin else None
 
 
+def _to_lonlat(data, x, y, crs):
+    """
+    Image on a regular lon/lat grid (EPSG:4326) of the same size, by nearest neighbour, NaN outside the source.
+    With pyproj rather than rasterio's reproject, which prints a NotGeoreferencedWarning with rasterio 1.3 when
+    the maps are drawn in threads.
+
+    :param data: 2D array (y, x)
+    :param x: pixel centres, regularly spaced (CRS units)
+    :param y: pixel centres, regularly spaced (CRS units)
+    :return: the image (north up) and its bounds ``(west, south, east, north)``
+    """
+    import pyproj
+
+    dx, dy = x[1] - x[0], y[1] - y[0]
+    to_lonlat = pyproj.Transformer.from_crs(crs, 4326, always_xy=True)
+    west, south, east, north = to_lonlat.transform_bounds(x.min() - abs(dx) / 2, y.min() - abs(dy) / 2,
+                                                          x.max() + abs(dx) / 2, y.max() + abs(dy) / 2)
+    ny, nx = data.shape
+    lon = west + (np.arange(nx) + 0.5) * (east - west) / nx
+    lat = north - (np.arange(ny) + 0.5) * (north - south) / ny
+    xs, ys = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform(*np.meshgrid(lon, lat))
+    i, j = np.rint((xs - x[0]) / dx).astype(int), np.rint((ys - y[0]) / dy).astype(int)
+    inside = (i >= 0) & (i < nx) & (j >= 0) & (j < ny)
+    out = np.full((ny, nx), np.nan, dtype='float64')
+    out[inside] = data[j[inside], i[inside]]
+    return out, (west, south, east, north)
+
+
 def write_map(path, geometry, geometry_crs, param, out, vmin, vmax, log=False, cmap='viridis', margin=0.1,
               row=None):
     """
@@ -161,7 +189,6 @@ def write_map(path, geometry, geometry_crs, param, out, vmin, vmax, log=False, c
     import geopandas as gpd
     import matplotlib as mpl
     import matplotlib.image
-    import rioxarray  # noqa: F401
     import shapely
 
     from .app import _open_level
@@ -186,14 +213,13 @@ def write_map(path, geometry, geometry_crs, param, out, vmin, vmax, log=False, c
     values = values.where((sub['mask'].squeeze(drop=True) == 0) & inside)
     if not np.isfinite(values.values).any():
         return None
-    values = values.rio.write_crs(crs).rio.reproject('EPSG:4326', nodata=np.nan)
+    values = values.transpose('y', 'x')
+    data, (west, south, east, north) = _to_lonlat(values.values, sub.x.values, sub.y.values, crs)
     norm = mpl.colors.LogNorm(vmin, vmax) if log else mpl.colors.Normalize(vmin, vmax)
-    data = values.values
     rgba = mpl.colormaps[cmap](norm(np.where(np.isfinite(data), data, vmin if not log else max(vmin, 1e-6))))
     rgba[..., 3] = np.isfinite(data)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     matplotlib.image.imsave(out, rgba)
-    west, south, east, north = values.rio.bounds()
     return [round(west, 6), round(south, 6), round(east, 6), round(north, 6)]
 
 

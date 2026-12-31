@@ -99,6 +99,8 @@ def test_read_areas_lonlat_and_names():
     assert gdf.crs.to_epsg() == 4326 and list(gdf['area']) == ['0']
     gdf = area.read_areas(gpd.GeoDataFrame({'lake': ['Waima']}, geometry=[box(0, 0, 1, 1)]), name='lake')
     assert list(gdf['area']) == ['Waima']
+    gdf = area.read_areas(gpd.GeoDataFrame({'area': ['open lake']}, geometry=[box(0, 0, 1, 1)]))
+    assert list(gdf['area']) == ['open lake']                # a table of read_areas keeps its names
 
 
 def test_area_statistics_command(tmp_path, areas):

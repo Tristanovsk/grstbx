@@ -8,6 +8,19 @@ the versions follow [Semantic Versioning](https://semver.org); each version is p
 
 ### Added
 
+- `grstbx.web.export_web` and the command `grstbx-export-web`: files of a static web page of the water
+  quality of sites (lake portal, no server): `manifest.json` (format version, parameters and units, criteria),
+  `sites.geojson`, and per site `series.json` (time series by column: no data, cloud, clear, valid water,
+  vegetation-like share, parameter statistics, and two flags per date, `full_view` and `plants`),
+  `statistics.csv`, and PNG maps of a parameter in lon/lat on the full-view dates, with their bounds.
+- `area_statistics`: share of the valid water in classes of a class layer (`classes`, column
+  `<name>_share`), such as the vegetation-like optical water types of the L2B products
+  (`grstbx.area.VEGETATION_LIKE`: 5b and 11 of `owt_index_Ta2025`), and the statistics of the parameters
+  without those pixels (`exclude_classes`); command options `--vegetation-share` and `--exclude-vegetation`.
+  At Lake Waima, these types are 44-80 % of the valid water of the open lake after the rains since 2024, and
+  the Chl-a of the water without them rises much less than the Chl-a of all of it.
+- `read_areas` takes the names of the areas from an `area` column when there is no `name` column (a table
+  returned by `read_areas` keeps its names).
 - `grstbx.area.area_statistics` and the command `grstbx-area-statistics`: statistics of the L2A / L2B products
   within areas (lakes, bays...), date by date, from the `flags` and `mask` of the products: shares of the area
   without data (`nodata` flag, or no viewing angle in an L2A product, e.g. outside the swath of a partial copy),

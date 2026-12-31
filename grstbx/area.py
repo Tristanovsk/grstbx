@@ -13,7 +13,10 @@ and ``mask`` of the products:
 * ``cloud``: share of the area under clouds or cloud shadows (OmniCloudMask flags of GRS, ``CLOUD_FLAGS``);
 * ``clear``: share of the area seen, without data gap or cloud (``1 - nodata - cloud``);
 * ``water``: share of the area that is valid water (``mask == 0``), and ``water_km2`` its area;
-* for each parameter (L2B) or Rrs band (L2A): the statistics of its valid water pixels.
+* for each parameter (L2B) or Rrs band (L2A): the statistics of its valid water pixels;
+* optionally (``classes``), the share of the valid water in classes of a class layer, such as the
+  vegetation-like optical water types (``VEGETATION_LIKE``), and the statistics of the parameters without
+  those pixels (``exclude_classes``).
 
 .. code-block:: python
 
@@ -43,6 +46,10 @@ NODATA_FLAGS = ('nodata',)
 ANGLE_LAYERS = ('raa', 'vza')
 #: statistics of the parameters over the valid water of an area
 STATISTICS = ('median', 'q25', 'q75', 'mean', 'count')
+#: optical water types of the L2B products that look like vegetation (floating plants, mixed pixels), as
+#: (class layer, class numbers): 5b (8) and 11 of ``owt_index_Ta2025`` ('Cyanobacteria' in the class table of
+#: GRSl2bgen, OBT5 in the Lake Waima notebooks); at Lake Waima, mostly floating vegetation and mixed pixels
+VEGETATION_LIKE = ('owt_index_Ta2025', (8, 11))
 
 
 def read_areas(areas, name=None):
@@ -51,7 +58,8 @@ def read_areas(areas, name=None):
 
     :param areas: vector file (GeoJSON, GeoPackage, shapefile...), GeoDataFrame, GeoSeries, shapely geometry
                   or list of geometries; geometries without CRS are in lon/lat (EPSG:4326)
-    :param name: column of the names of the areas (default: ``name`` if there is one, else the row number)
+    :param name: column of the names of the areas (default: ``name``, else ``area`` if there is one, else the
+                 row number)
     :return: geopandas.GeoDataFrame (columns ``area`` and ``geometry``)
     """
     import geopandas as gpd
@@ -67,7 +75,7 @@ def read_areas(areas, name=None):
         gdf = gpd.GeoDataFrame(geometry=geometries, crs='EPSG:4326')
     if gdf.crs is None:
         gdf = gdf.set_crs('EPSG:4326')
-    column = name or ('name' if 'name' in gdf else None)
+    column = name or next((c for c in ('name', 'area') if c in gdf), None)
     names = gdf[column].astype(str).values if column else [str(i) for i in range(len(gdf))]
     return gpd.GeoDataFrame({'area': names}, geometry=gdf.geometry.values, crs=gdf.crs)
 
@@ -134,14 +142,24 @@ def _statistics(values, statistics):
     return out
 
 
+def _class_layer(ds, name):
+    """2-D class layer (the best class along an extra dimension such as ``Nclasses``), or None."""
+    if name not in ds:
+        return None
+    da = ds[name]
+    return da.isel({d: 0 for d in da.dims if d not in ('x', 'y')}).squeeze(drop=True)
+
+
 def product_area_statistics(path, areas, params=None, statistics=STATISTICS, cloud_flags=CLOUD_FLAGS,
-                            nodata_flags=NODATA_FLAGS, row=None):
+                            nodata_flags=NODATA_FLAGS, row=None, classes=None, exclude_classes=()):
     """
     Statistics of one product within each area (see :func:`area_statistics`).
 
     :param path: product (Zarr store, NetCDF file or product folder, see :func:`grstbx.app.product_info`)
     :param areas: GeoDataFrame of :func:`read_areas`
     :param row: row of the product table (CRS, time, name...), optional
+    :param classes: see :func:`area_statistics`
+    :param exclude_classes: see :func:`area_statistics`
     :return: list of dicts, one per area that intersects the product
     """
     import shapely
@@ -164,6 +182,11 @@ def product_area_statistics(path, areas, params=None, statistics=STATISTICS, clo
     nodata_bits, _ = _bits(ds['flags'], nodata_flags) if 'flags' in ds else (0, [])
     angle = next((a for a in ANGLE_LAYERS if a in ds), None)
     layers = _layers(ds, params)
+    classes = dict(classes or {})
+    unknown = set(exclude_classes) - set(classes)
+    if unknown:
+        raise ValueError(f'exclude_classes not in classes: {sorted(unknown)}')
+    class_layers = {c: _class_layer(ds, layer) for c, (layer, _) in classes.items()}
 
     rows = []
     for area_name, geometry in zip(local['area'], local.geometry):
@@ -200,6 +223,16 @@ def product_area_statistics(path, areas, params=None, statistics=STATISTICS, clo
         rec['clear'] = 1. - rec['nodata'] - (rec['cloud'] if np.isfinite(rec['cloud']) else 0.) \
             if cloud is not None else np.nan
         valid = water & inside
+        in_class = {}
+        for c, (layer, values) in classes.items():
+            if class_layers[c] is None:            # class layer missing in the product
+                rec[f'{c}_share'] = np.nan
+                continue
+            in_class[c] = np.isin(class_layers[c].sel(**window).values, list(values)) & valid
+            rec[f'{c}_share'] = float(in_class[c].sum() / valid.sum()) if valid.any() else np.nan
+        for c in exclude_classes:
+            if c in in_class:
+                valid = valid & ~in_class[c]
         for param, da in layers.items():
             values = da.sel(**window).values[valid]
             values = values[np.isfinite(values)]
@@ -212,7 +245,7 @@ def product_area_statistics(path, areas, params=None, statistics=STATISTICS, clo
 
 
 def area_statistics(products, areas, params=None, statistics=STATISTICS, name=None, cloud_flags=CLOUD_FLAGS,
-                    nodata_flags=NODATA_FLAGS, workers=4, errors='warn'):
+                    nodata_flags=NODATA_FLAGS, workers=4, errors='warn', classes=None, exclude_classes=()):
     """
     Statistics of the products within areas, date by date: shares of the area without data, under clouds and
     seen clear, valid water (share and km²), and the statistics of the parameters over the valid water.
@@ -233,9 +266,14 @@ def area_statistics(products, areas, params=None, statistics=STATISTICS, name=No
     :param nodata_flags: names of the flags of the pixels without data
     :param workers: products read in parallel (threads)
     :param errors: ``'warn'``: skip a product that cannot be read, with a warning; ``'raise'``
+    :param classes: ``{name: (class layer, class numbers)}``, e.g. ``{'vegetation_like': VEGETATION_LIKE}``:
+                    column ``<name>_share``, share of the valid water in these classes (NaN where the
+                    product has no such layer); the best class is used for a layer with several
+    :param exclude_classes: names of ``classes`` whose pixels are left out of the statistics of the
+                            parameters (e.g. the Chl-a of the water without the vegetation-like pixels)
     :return: pandas.DataFrame, one row per area and product (date), sorted by area and time: ``area``,
              ``time``, ``name``, ``path``, ``level``, ``pixels``, ``area_km2``, ``nodata``, ``cloud``,
-             ``clear``, ``water``, ``water_km2``, and ``<param>_<statistic>``
+             ``clear``, ``water``, ``water_km2``, ``<class>_share`` and ``<param>_<statistic>``
     """
     from .app import catalogue, select_products
 
@@ -246,7 +284,8 @@ def area_statistics(products, areas, params=None, statistics=STATISTICS, name=No
     def one(row):
         try:
             return product_area_statistics(row.path, gdf, params=params, statistics=statistics,
-                                           cloud_flags=cloud_flags, nodata_flags=nodata_flags, row=row)
+                                           cloud_flags=cloud_flags, nodata_flags=nodata_flags, row=row,
+                                           classes=classes, exclude_classes=exclude_classes)
         except Exception as error:  # noqa: BLE001 (errors='warn': skip the product)
             if errors == 'raise':
                 raise
@@ -286,6 +325,10 @@ def main(argv=None):
     ap.add_argument('--start')
     ap.add_argument('--end')
     ap.add_argument('--max-cloud-cover', type=float, help='of the tile (%%, STAC Items), before reading')
+    ap.add_argument('--vegetation-share', action='store_true',
+                    help='share of the valid water in the vegetation-like optical water types (L2B)')
+    ap.add_argument('--exclude-vegetation', action='store_true',
+                    help='statistics of the parameters without the vegetation-like pixels (L2B)')
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('-o', '--output', required=True, help='.csv or .parquet')
     a = ap.parse_args(argv)
@@ -293,8 +336,10 @@ def main(argv=None):
 
     products = select_products(catalogue(a.products), tile=a.tile, start=a.start, end=a.end,
                                max_cloud_cover=a.max_cloud_cover)
+    vegetation = a.vegetation_share or a.exclude_vegetation
     table = area_statistics(products, a.areas, params=a.params, statistics=a.statistics, name=a.name,
-                            workers=a.workers)
+                            workers=a.workers, classes={'vegetation_like': VEGETATION_LIKE} if vegetation else None,
+                            exclude_classes=('vegetation_like',) if a.exclude_vegetation else ())
     if a.output.endswith('.parquet'):
         table.to_parquet(a.output, index=False)
     else:

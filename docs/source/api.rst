@@ -306,6 +306,32 @@ water, from the ``flags`` and ``mask`` of the products. The tile cloud cover say
    grstbx.area.product_area_statistics
    grstbx.area.read_areas
 
+The share of the valid water in the vegetation-like optical water types of the L2B products
+(``classes={'vegetation_like': grstbx.area.VEGETATION_LIKE}``, command option ``--vegetation-share``)
+tells the dates when the parameters are those of floating plants rather than of the water; with
+``exclude_classes``, the statistics of the parameters leave those pixels out.
+
+Export for static web pages
+---------------------------
+
+Files of a lake portal that needs no server: per site, the time series of :func:`~grstbx.area.area_statistics`
+with two flags per date, ``full_view`` (the site is seen whole) and ``plants`` (the valid water is mostly
+vegetation-like), the table, maps of a parameter in lon/lat on the full-view dates, and a manifest. Command
+line: ``grstbx-export-web``.
+
+.. code-block:: bash
+
+   grstbx-export-web /data/satellite/Sentinel-2/L2B_zarr/28PEV --sites lakes.geojson \
+       --maps Chla_OWTblend_Ta2025 -o portal/data
+
+.. autosummary::
+   :toctree: generated
+   :nosignatures:
+
+   grstbx.web.export_web
+   grstbx.web.site_series
+   grstbx.web.write_map
+
 Masking
 -------
 

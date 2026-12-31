@@ -71,6 +71,8 @@ grstbx-validation-l2b = "grstbx.validation_l2b:main"
 grstbx-validation-algo = "grstbx.validation_algo:main"
 # statistics of the L2A / L2B products within areas (lakes...), date by date: no data, clouds, water, parameters
 grstbx-area-statistics = "grstbx.area:main"
+# files of a static web page (lake portal): time series of sites with full-view and plant flags, maps
+grstbx-export-web = "grstbx.web:main"
 
 [project.optional-dependencies]
 # Jupyter environment to run the notebooks and the interactive viewers
